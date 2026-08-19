@@ -1,0 +1,136 @@
+seed: 20260730
+device: auto
+run_dir: stage2_iccd/runs/active_count_1to6_hard_reject_v2
+
+data:
+  fs: 1024.0
+  n_samples: 1024
+  num_components: 6
+  active_components:
+    1: 0.12
+    2: 0.13
+    3: 0.15
+    4: 0.19
+    5: 0.21
+    6: 0.20
+  freq_min: 35.0
+  freq_max: 430.0
+  snr_db_min: -5.0
+  snr_db_max: 25.0
+  scenario_weights:
+    linear: 0.10
+    quadratic: 0.10
+    cubic: 0.08
+    sinusoidal_fm: 0.16
+    crossing: 0.20
+    near_parallel: 0.22
+    local_jump: 0.06
+    tangent_or_overlap: 0.12
+    harmonic_order: 1.65
+    weak_harmonic: 1.85
+    close_order: 1.55
+    acoustic_multitone: 1.40
+    interleaved_crossing: 1.30
+    intermittent_weak: 1.55
+  scenario_params:
+    harmonic_order:
+      base_hz: [38.0, 70.0]
+      slope_hz: [-22.0, 22.0]
+      order_jitter_hz: [0.0, 1.5]
+      amplitude_drop_db: [0.0, 15.0]
+      weak_component_probability: 0.35
+      weak_drop_db: [14.0, 27.0]
+    weak_harmonic:
+      base_hz: [38.0, 68.0]
+      slope_hz: [-18.0, 18.0]
+      amplitude_drop_db: [7.0, 19.0]
+      weak_component_probability: 0.85
+      weak_drop_db: [18.0, 32.0]
+    close_order:
+      center_hz: [75.0, 330.0]
+      gap_hz: [3.0, 15.0]
+      amplitude_drop_db: [1.0, 19.0]
+      weak_component_probability: 0.50
+      weak_drop_db: [16.0, 30.0]
+    acoustic_multitone:
+      low_hz: [75.0, 145.0]
+      high_hz: [340.0, 428.0]
+      depth_hz: [8.0, 42.0]
+      rate_cycles: [0.5, 3.5]
+      trend_hz: [-42.0, 42.0]
+      amplitude_drop_db: [0.0, 16.0]
+      weak_component_probability: 0.40
+      weak_drop_db: [15.0, 29.0]
+    interleaved_crossing:
+      low_hz: [48.0, 115.0]
+      high_hz: [335.0, 425.0]
+      gap_hz: [6.0, 20.0]
+      wiggle_hz: [2.0, 16.0]
+      wiggle_cycles: [0.5, 2.0]
+      amplitude_drop_db: [0.0, 15.0]
+      weak_component_probability: 0.30
+      weak_drop_db: [14.0, 26.0]
+    intermittent_weak:
+      center_hz: [90.0, 320.0]
+      gap_hz: [4.0, 16.0]
+      slope_hz: [-50.0, 50.0]
+      modulation_hz: [0.0, 6.0]
+      modulation_cycles: [0.5, 2.2]
+      amplitude_drop_db: [8.0, 20.0]
+      weak_component_probability: 0.90
+      weak_drop_db: [18.0, 34.0]
+  amplitude_params:
+    secondary_drop_db: [0.0, 16.0]
+    weak_component_probability: 0.38
+    weak_drop_db: [15.0, 31.0]
+  noise_types:
+    white: 0.42
+    colored: 0.30
+    impulsive: 0.14
+    trend: 0.14
+
+stft:
+  hop_length: 4
+  target_n_fft: 256
+  log_eps: 1.0e-6
+  scales:
+    - n_fft: 128
+      win_length: 64
+    - n_fft: 256
+      win_length: 128
+    - n_fft: 512
+      win_length: 256
+
+active_count:
+  num_classes: 7
+  include_reject_class: true
+  base_channels: 28
+  depth: 3
+  dropout: 0.12
+  use_aux_features: true
+  aux_feature_dim: 20
+  use_peak_features: true
+  peak_feature_dim: 16
+  aux_hidden: 64
+
+train:
+  steps: 1200
+  batch_size: 20
+  lr: 0.00020
+  weight_decay: 0.000015
+  grad_clip: 1.0
+  print_every: 75
+  save_every: 300
+  val_batches: 10
+  ordinal_weight: 0.30
+  focal_gamma: 1.5
+  ood_probability: 0.16
+  val_ood_probability: 0.20
+  class_weights:
+    reject: 1.15
+    active_1: 1.00
+    active_2: 1.00
+    active_3: 1.05
+    active_4: 1.15
+    active_5: 1.25
+    active_6: 1.30

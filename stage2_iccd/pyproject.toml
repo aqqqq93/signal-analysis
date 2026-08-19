@@ -10,6 +10,7 @@ requires-python = ">=3.10"
 dependencies = [
   "torch>=2.0",
   "numpy>=1.24",
+  "scipy>=1.10",
   "matplotlib>=3.7",
   "pyyaml>=6.0",
   "reportlab>=5.0",
@@ -18,11 +19,21 @@ dependencies = [
 
 [project.scripts]
 stage2-train-iccd = "stage2_iccd.train_stage2:main"
+stage2-train-acmd-unrolled = "stage2_iccd.train_acmd_unrolled:main"
+stage2-export-acmd-candidates = "stage2_iccd.export_acmd_candidates:main"
+stage2-train-acmd-selector = "stage2_iccd.train_acmd_selector:main"
+stage2-eval-acmd-selector = "stage2_iccd.eval_acmd_selector:main"
 stage2-smoke = "stage2_iccd.smoke_test:main"
+stage2-smoke-acmd-unrolled = "stage2_iccd.smoke_acmd_unrolled:main"
 stage2-eval-scenarios = "stage2_iccd.eval_scenarios:main"
 stage2-train-active-count = "stage2_iccd.train_active_count:main"
 stage2-eval-active-count = "stage2_iccd.eval_active_count:main"
 stage2-eval-active-routed = "stage2_iccd.eval_active_routed_stage2:main"
+stage2-validate-real-signals = "stage2_iccd.real_signal_validation:main"
+stage2-eval-adaptive-set2 = "stage2_iccd.eval_adaptive_set2:main"
+stage2-train-signed-iq = "stage2_iccd.train_signed_iq:main"
+stage2-eval-signed-iq-set2 = "stage2_iccd.eval_signed_iq_set2:main"
+stage2-eval-signed-iq-synthetic = "stage2_iccd.eval_signed_iq_synthetic:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

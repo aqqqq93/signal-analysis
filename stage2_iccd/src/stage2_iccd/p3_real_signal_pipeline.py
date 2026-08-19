@@ -70,6 +70,10 @@ def run_p3_entry(
                 "resampled": result["resampled"],
                 "original_samples": result["original_samples"],
                 "model_samples": result["model_samples"],
+                "source_duration_s": result["source_duration_s"],
+                "model_fs": result["model_fs"],
+                "model_to_physical_hz": result["model_to_physical_hz"],
+                "timebase_mode": result["timebase_mode"],
             }
         )
 

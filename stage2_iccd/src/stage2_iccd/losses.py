@@ -146,6 +146,10 @@ def candidate_entropy(weights: torch.Tensor) -> torch.Tensor:
 
 def _min_perm(cost: torch.Tensor) -> torch.Tensor:
     bsz, q, _ = cost.shape
+    if q > 4:
+        columns = optimal_assignment_columns(cost)
+        matched = cost.gather(2, columns.unsqueeze(-1)).squeeze(-1)
+        return matched.sum(dim=1).mean() / q
     perms = list(itertools.permutations(range(q)))
     rows = torch.arange(q, device=cost.device)
     values = [cost[:, rows, torch.tensor(perm, device=cost.device)].sum(dim=1) for perm in perms]
@@ -159,6 +163,24 @@ def _min_active_perm(
     inactive_match_weight: float = 1.0,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     bsz, q, _ = cost.shape
+    if q > 4:
+        active_denom = active_mask.sum(dim=1).clamp_min(1.0)
+        inactive_mask = 1.0 - active_mask
+        inactive_denom = inactive_mask.sum(dim=1).clamp_min(1.0)
+        assignment_cost = (
+            cost * active_mask[:, None, :] / active_denom[:, None, None]
+            + float(inactive_match_weight)
+            * pred_energy[:, :, None]
+            * inactive_mask[:, None, :]
+            / inactive_denom[:, None, None]
+        )
+        columns = optimal_assignment_columns(assignment_cost)
+        matched = cost.gather(2, columns.unsqueeze(-1)).squeeze(-1)
+        matched_active = active_mask.gather(1, columns)
+        active_loss = (matched * matched_active).sum(dim=1) / matched_active.sum(dim=1).clamp_min(1.0)
+        matched_inactive = 1.0 - matched_active
+        inactive_loss = (pred_energy * matched_inactive).sum(dim=1) / matched_inactive.sum(dim=1).clamp_min(1.0)
+        return active_loss.mean(), inactive_loss.mean()
     perms = list(itertools.permutations(range(q)))
     rows = torch.arange(q, device=cost.device)
     active_terms = []
@@ -178,3 +200,25 @@ def _min_active_perm(
     best = total.argmin(dim=1)
     batch_idx = torch.arange(bsz, device=cost.device)
     return active_stack[batch_idx, best].mean(), inactive_stack[batch_idx, best].mean()
+
+
+def optimal_assignment_columns(cost: torch.Tensor) -> torch.Tensor:
+    """Return the minimum-cost target column for each predicted row.
+
+    The discrete assignment is intentionally computed outside autograd. The
+    selected tensor values remain differentiable, while six-component training
+    avoids enumerating all 720 permutations for every loss term.
+    """
+
+    if cost.ndim != 3 or cost.shape[1] != cost.shape[2]:
+        raise ValueError(f"Expected a square [B,Q,Q] cost tensor, got {tuple(cost.shape)}")
+    try:
+        from scipy.optimize import linear_sum_assignment
+    except ImportError as exc:
+        raise RuntimeError("scipy is required for optimal matching with more than four components") from exc
+    rows = []
+    for sample in cost.detach().float().cpu().numpy():
+        row_indices, column_indices = linear_sum_assignment(sample)
+        ordered = column_indices[row_indices.argsort()]
+        rows.append(torch.as_tensor(ordered, dtype=torch.long, device=cost.device))
+    return torch.stack(rows, dim=0)

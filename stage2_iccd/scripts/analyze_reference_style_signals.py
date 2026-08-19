@@ -78,10 +78,14 @@ def main() -> None:
         out, route = model.run(batch, args.fs)
         pred = out["refined_if_hz"][0].detach().cpu().numpy()
         initial = out["initial_if_hz"][0].detach().cpu().numpy()
+        reconstruction = out["reconstruction"][0].detach().cpu().numpy()
+        np.save(signal_dir / f"{template_name}_reconstruction.npy", reconstruction.astype(np.float32))
         image_path = plot_dir / f"{template_name}.png"
         save_analysis_plot(
             image_path=image_path,
             signal=signal_np,
+            clean=sample["clean"],
+            reconstruction=reconstruction,
             true_if=sample["if_hz"],
             pred_if=pred,
             initial_if=initial,
@@ -95,8 +99,10 @@ def main() -> None:
             "components_in_signal": int(sample["if_hz"].shape[0]),
             "model_output_components": int(pred.shape[0]),
             "signal_path": str(signal_dir / f"{template_name}.npy"),
+            "reconstruction_path": str(signal_dir / f"{template_name}_reconstruction.npy"),
             "truth_path": str(signal_dir / f"{template_name}_truth.npz"),
             "plot_path": str(image_path),
+            "reconstruction_snr_db": reconstruction_snr_db_np(sample["clean"], reconstruction),
             **route,
         }
         rows.append(row)
@@ -213,6 +219,8 @@ def gaussian(u: np.ndarray, center: float, width: float) -> np.ndarray:
 def save_analysis_plot(
     image_path: Path,
     signal: np.ndarray,
+    clean: np.ndarray,
+    reconstruction: np.ndarray,
     true_if: np.ndarray,
     pred_if: np.ndarray,
     initial_if: np.ndarray,
@@ -223,8 +231,8 @@ def save_analysis_plot(
 ) -> None:
     spec, freq, frame_times = spectrogram_for_plot(signal, fs)
     t = np.arange(signal.shape[-1]) / fs
-    fig, axes = plt.subplots(1, 2, figsize=(12.2, 4.6), sharex=True, sharey=True, constrained_layout=True)
-    for ax, show_pred in ((axes[0], False), (axes[1], True)):
+    fig, axes = plt.subplots(2, 2, figsize=(12.8, 7.4), constrained_layout=True)
+    for ax, show_pred in ((axes[0, 0], False), (axes[0, 1], True)):
         ax.imshow(
             spec,
             origin="lower",
@@ -243,10 +251,26 @@ def save_analysis_plot(
         ax.set_ylim(0.0, freq_max + 55.0)
         ax.set_xlabel("Time (s)")
         ax.grid(alpha=0.16, linewidth=0.6)
-    axes[0].set_title("synthesized signal STFT + template IF")
-    axes[1].set_title("model output on synthesized signal")
-    axes[0].set_ylabel("Frequency (Hz)")
-    axes[1].legend(loc="upper right", fontsize=8)
+    axes[0, 0].set_title("synthesized signal STFT + template IF")
+    axes[0, 1].set_title("model output on synthesized signal")
+    axes[0, 0].set_ylabel("Frequency (Hz)")
+    axes[0, 1].legend(loc="upper right", fontsize=8)
+    axes[1, 0].plot(t, signal, color="#64748b", linewidth=0.75, alpha=0.60, label="noisy input")
+    axes[1, 0].plot(t, clean, color="#16a34a", linewidth=1.0, alpha=0.86, label="clean signal")
+    axes[1, 0].plot(t, reconstruction, color="#ffcc33", linewidth=0.95, linestyle="--", label="Stage2 reconstruction")
+    axes[1, 0].set_title(f"time-domain reconstruction | SNR={reconstruction_snr_db_np(clean, reconstruction):.2f} dB")
+    axes[1, 0].set_xlabel("Time (s)")
+    axes[1, 0].set_ylabel("Amplitude")
+    axes[1, 0].grid(alpha=0.18, linewidth=0.6)
+    axes[1, 0].legend(loc="upper right", fontsize=8)
+    residual = clean - reconstruction
+    axes[1, 1].plot(t, residual, color="#ef4444", linewidth=0.75, label="clean - reconstruction")
+    axes[1, 1].axhline(0.0, color="#334155", linewidth=0.6, alpha=0.65)
+    axes[1, 1].set_title("time-domain residual")
+    axes[1, 1].set_xlabel("Time (s)")
+    axes[1, 1].set_ylabel("Amplitude")
+    axes[1, 1].grid(alpha=0.18, linewidth=0.6)
+    axes[1, 1].legend(loc="upper right", fontsize=8)
     fig.suptitle(
         f"{title} | route pred={int(route['route_pred_active'])}, conf={route['route_confidence']:.3f}",
         fontsize=11,
@@ -269,6 +293,14 @@ def spectrogram_for_plot(signal: np.ndarray, fs: float):
     freqs = np.linspace(0.0, fs / 2.0, n_fft // 2 + 1)
     times = np.arange(image.shape[-1]) * hop / fs
     return image, freqs, times
+
+
+def reconstruction_snr_db_np(reference: np.ndarray, estimate: np.ndarray) -> float:
+    reference = np.asarray(reference, dtype=np.float32)
+    estimate = np.asarray(estimate, dtype=np.float32)
+    signal_power = float(np.mean(reference**2) + 1.0e-9)
+    noise_power = float(np.mean((reference - estimate) ** 2) + 1.0e-9)
+    return float(10.0 * np.log10(signal_power / noise_power))
 
 
 def save_overview(path: Path, items: list[tuple[str, Path, dict[str, Any]]]) -> None:

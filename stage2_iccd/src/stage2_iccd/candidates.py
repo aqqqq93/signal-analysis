@@ -275,3 +275,105 @@ class STFTPeakCandidateProvider:
             values.append(weight * freqs[idx])
         weight_sum = torch.stack(weights, dim=0).sum(dim=0).clamp_min(1.0e-8)
         return torch.stack(values, dim=0).sum(dim=0) / weight_sum
+
+
+class GearOrderCandidateProvider:
+    """Candidate bank for gear-order, weak-harmonic and close-ridge signals.
+
+    The first candidate keeps unconstrained STFT peaks. The second expands the
+    lowest detected ridge into integer orders, and the optional third candidate
+    is a smoothed unconstrained ridge set. Stage2 can therefore choose a
+    physical order prior without forcing it on close sidebands or non-harmonic
+    data.
+    """
+
+    signal_only = True
+
+    def __init__(
+        self,
+        num_components: int,
+        num_candidates: int = 3,
+        smooth_kernel: int = 31,
+        harmonic_search_radius_hz: float = 12.0,
+        **peak_kwargs,
+    ):
+        self.num_components = max(1, int(num_components))
+        self.num_candidates = max(1, int(num_candidates))
+        self.smooth_kernel = int(smooth_kernel)
+        self.harmonic_search_radius_hz = float(harmonic_search_radius_hz)
+        self.peak = STFTPeakCandidateProvider(
+            num_components=self.num_components,
+            num_candidates=1,
+            smooth_kernel=self.smooth_kernel,
+            **peak_kwargs,
+        )
+        self.freq_min = self.peak.freq_min
+        self.freq_max = self.peak.freq_max
+
+    def __call__(self, signal: torch.Tensor, n_samples: int) -> torch.Tensor:
+        raw = self.peak(signal, n_samples)[:, 0]
+        base = make_smooth_candidate(raw[:, :1], kernel_size=self.smooth_kernel)
+        orders = torch.arange(
+            1,
+            self.num_components + 1,
+            device=raw.device,
+            dtype=raw.dtype,
+        ).view(1, -1, 1)
+        harmonic = (base * orders).clamp(self.freq_min, self.freq_max)
+        guided = self._guided_harmonic(signal, base, n_samples)
+        candidates = [raw, guided]
+        if self.num_candidates > 2:
+            candidates.append(make_smooth_candidate(raw, kernel_size=self.smooth_kernel))
+        if self.num_candidates > 3:
+            candidates.append(harmonic)
+        if self.num_candidates > 4:
+            hybrid = raw.clone()
+            split = min(3, self.num_components)
+            hybrid[:, split:] = harmonic[:, split:]
+            candidates.append(hybrid)
+        while len(candidates) < self.num_candidates:
+            candidates.append(candidates[-1].clone())
+        return torch.stack(candidates[: self.num_candidates], dim=1)
+
+    def _guided_harmonic(self, signal: torch.Tensor, base: torch.Tensor, n_samples: int) -> torch.Tensor:
+        window = torch.hann_window(self.peak.win_length, device=signal.device, dtype=signal.dtype)
+        magnitude = torch.stft(
+            signal,
+            n_fft=self.peak.n_fft,
+            hop_length=self.peak.hop_length,
+            win_length=self.peak.win_length,
+            window=window,
+            center=True,
+            return_complex=True,
+        ).abs()
+        frequencies = torch.linspace(
+            0.0,
+            self.peak.fs / 2.0,
+            self.peak.n_fft // 2 + 1,
+            device=signal.device,
+            dtype=signal.dtype,
+        )
+        valid = (frequencies >= self.freq_min) & (frequencies <= self.freq_max)
+        local_mag = magnitude[:, valid]
+        local_freq = frequencies[valid]
+        frame_base = F.interpolate(base, size=local_mag.shape[-1], mode="linear", align_corners=False)
+        tracks = []
+        freq_view = local_freq.view(1, -1, 1)
+        for order in range(1, self.num_components + 1):
+            predicted = (float(order) * frame_base).clamp(self.freq_min, self.freq_max)
+            distance = (freq_view - predicted).abs()
+            masked = local_mag.masked_fill(distance > self.harmonic_search_radius_hz, float("-inf"))
+            peak_index = masked.argmax(dim=1)
+            rows = torch.arange(signal.shape[0], device=signal.device).view(-1, 1)
+            frames = torch.arange(local_mag.shape[-1], device=signal.device).view(1, -1)
+            peak_frequency = local_freq[peak_index]
+            peak_weight = local_mag[rows, peak_index, frames]
+            predicted_weight = torch.exp(-0.5 * (distance.gather(1, peak_index.unsqueeze(1)).squeeze(1) / 4.0).pow(2))
+            confidence = (peak_weight / local_mag.amax(dim=1).clamp_min(1.0e-8)).clamp(0.0, 1.0)
+            blend = (confidence * predicted_weight).clamp(0.15, 1.0)
+            tracks.append(blend * peak_frequency + (1.0 - blend) * predicted.squeeze(1))
+        frame_tracks = torch.stack(tracks, dim=1)
+        return F.interpolate(frame_tracks, size=n_samples, mode="linear", align_corners=False).clamp(
+            self.freq_min,
+            self.freq_max,
+        )

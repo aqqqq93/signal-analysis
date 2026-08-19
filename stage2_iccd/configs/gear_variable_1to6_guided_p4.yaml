@@ -1,0 +1,116 @@
+seed: 20260801
+device: auto
+run_dir: stage2_iccd/runs/gear_variable_1to6_guided_p4
+
+data:
+  fs: 1024.0
+  n_samples: 1024
+  num_components: 6
+  active_components:
+    1: 0.08
+    2: 0.12
+    3: 0.15
+    4: 0.20
+    5: 0.22
+    6: 0.23
+  freq_min: 35.0
+  freq_max: 430.0
+  snr_db_min: 2.0
+  snr_db_max: 28.0
+  scenario_weights:
+    linear: 0.20
+    quadratic: 0.20
+    cubic: 0.15
+    sinusoidal_fm: 0.0
+    crossing: 0.0
+    near_parallel: 0.45
+    local_jump: 0.0
+    tangent_or_overlap: 0.0
+    harmonic_order: 1.50
+    weak_harmonic: 1.70
+    close_order: 1.50
+  scenario_params:
+    harmonic_order:
+      base_hz: [52.0, 68.0]
+      slope_hz: [-16.0, 16.0]
+      order_jitter_hz: [0.0, 1.0]
+      amplitude_drop_db: [1.0, 14.0]
+      weak_component_probability: 0.25
+      weak_drop_db: [14.0, 24.0]
+    weak_harmonic:
+      base_hz: [52.0, 68.0]
+      slope_hz: [-14.0, 14.0]
+      amplitude_drop_db: [8.0, 18.0]
+      weak_component_probability: 0.80
+      weak_drop_db: [18.0, 30.0]
+    close_order:
+      center_hz: [95.0, 300.0]
+      gap_hz: [4.0, 14.0]
+      amplitude_drop_db: [2.0, 18.0]
+      weak_component_probability: 0.45
+      weak_drop_db: [16.0, 28.0]
+  amplitude_params:
+    secondary_drop_db: [0.0, 14.0]
+    weak_component_probability: 0.30
+    weak_drop_db: [14.0, 28.0]
+  noise_types:
+    white: 0.62
+    colored: 0.25
+    impulsive: 0.06
+    trend: 0.07
+
+init:
+  mode: gear_order_ridges
+  num_components: 6
+  num_candidates: 3
+  fs: 1024.0
+  n_fft: 512
+  win_length: 256
+  hop_length: 4
+  freq_min: 35.0
+  freq_max: 430.0
+  min_gap_hz: 4.0
+  centroid_radius: 2
+  smooth_kernel: 31
+  alt_smooth_kernel: 61
+
+iccd:
+  amplitude_order: 10
+  period_factor: 2.0
+  alpha_init: 1.0
+  alpha_min: 0.00001
+  solve_jitter: 0.000001
+
+model:
+  num_candidates: 3
+  candidate_fusion: residual
+  refine_channels: 48
+  refine_layers: 4
+  max_refine_hz: 12.0
+  candidate_temperature: 0.035
+  candidate_temperature_min: 0.001
+
+train:
+  steps: 1200
+  batch_size: 3
+  lr: 0.00012
+  weight_decay: 0.000001
+  grad_clip: 0.9
+  print_every: 35
+  save_every: 140
+  val_batches: 4
+  ohem:
+    enabled: true
+    percentile: 70
+    boost: 1.6
+  loss:
+    reconstruction: 1.0
+    component: 0.30
+    inactive_component: 0.22
+    if_l1: 0.45
+    smooth: 0.0008
+    third_derivative: 0.00015
+    min_gap: 0.00005
+    min_gap_hz: 3.0
+    delta: 0.0010
+    candidate_entropy: 0.00008

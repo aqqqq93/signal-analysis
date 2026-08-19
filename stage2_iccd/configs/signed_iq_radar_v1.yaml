@@ -1,0 +1,31 @@
+seed: 20260730
+device: auto
+run_dir: stage2_iccd/runs/signed_iq_radar_v1
+
+model:
+  fs: 256.0
+  n_samples: 1024
+  num_components: 3
+  n_fft: 256
+  hop_length: 4
+  win_length: 128
+  freq_min: -90.0
+  freq_max: 90.0
+  base_channels: 24
+  depth: 3
+  dropout: 0.06
+  temperature: 0.08
+
+train:
+  steps: 700
+  batch_size: 8
+  lr: 0.00020
+  weight_decay: 0.00001
+  grad_clip: 1.0
+  ridge_sigma_hz: 2.5
+  if_l1_weight: 0.20
+  slope_weight: 0.18
+  smooth_weight: 0.002
+  print_every: 50
+  save_every: 175
+  val_batches: 8

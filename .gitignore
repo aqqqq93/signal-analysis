@@ -58,3 +58,9 @@ tmp/
 *.7z
 *.tar
 *.gz
+
+# PPT build intermediates (node_modules, rendered pages, template inspection).
+stage2_iccd/ppt_build/
+
+# Regenerable handover renders (docx page images).
+stage2_iccd/handover_*/rendered/

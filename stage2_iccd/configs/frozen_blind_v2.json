@@ -1,0 +1,27 @@
+{
+  "freeze_date": "2026-07-30",
+  "adaptive_entry": {
+    "implementation": "stage2_iccd/src/stage2_iccd/adaptive_inference.py",
+    "sha256": "3BF6BC0DC17E63424FA0DB004E367FE880E6A543EAFC563E7F770382EB37BE0F",
+    "status": "frozen"
+  },
+  "active_count": {
+    "deployment_checkpoint": "stage2_iccd/runs/active_count_1to6_hard_reject_v3/latest.pt",
+    "deployment_sha256": "AC0AC408773A083D9CA446533B0A9283A2F888C9BE06F809A9D8DA9F1D0FF73C",
+    "middle_specialist_checkpoint": "stage2_iccd/runs/active_count_1to6_middle_v4/latest.pt",
+    "middle_specialist_sha256": "269FFC791CEB2952D6C2CD76F7447486BB06E8C971E5C17366F0053511F1B208",
+    "middle_specialist_status": "promoted_with_gate",
+    "middle_min_primary_confidence": 0.25,
+    "endpoint_confidence_threshold": 0.0,
+    "reason": "The confidence-gated hybrid improved blind metrics, retained 100% OOD rejection, and passed the 5/5 known-count real-data regression."
+  },
+  "signed_iq": {
+    "deployment_checkpoint": "stage2_iccd/runs/signed_iq_radar_v2_identity/latest.pt",
+    "deployment_sha256": "ADCB34FDC4154CC289F666EB2C088DEA6E2C3B0A21CF03401D1235D49A88346A",
+    "status": "promoted"
+  },
+  "acmd": {
+    "status": "gated_candidate_only",
+    "unconditional_cascade": false
+  }
+}

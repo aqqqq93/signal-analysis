@@ -1,0 +1,101 @@
+seed: 20260728
+device: auto
+run_dir: stage2_iccd/runs/active_count_1to6_gear_p1
+
+data:
+  fs: 1024.0
+  n_samples: 1024
+  num_components: 6
+  active_components:
+    1: 0.14
+    2: 0.16
+    3: 0.17
+    4: 0.18
+    5: 0.18
+    6: 0.17
+  freq_min: 35.0
+  freq_max: 430.0
+  snr_db_min: -2.0
+  snr_db_max: 28.0
+  scenario_weights:
+    linear: 0.25
+    quadratic: 0.25
+    cubic: 0.20
+    sinusoidal_fm: 0.10
+    crossing: 0.05
+    near_parallel: 0.40
+    local_jump: 0.0
+    tangent_or_overlap: 0.0
+    harmonic_order: 1.40
+    weak_harmonic: 1.60
+    close_order: 1.40
+  scenario_params:
+    harmonic_order:
+      base_hz: [52.0, 68.0]
+      slope_hz: [-16.0, 16.0]
+      order_jitter_hz: [0.0, 1.0]
+      amplitude_drop_db: [1.0, 14.0]
+      weak_component_probability: 0.25
+      weak_drop_db: [14.0, 24.0]
+    weak_harmonic:
+      base_hz: [52.0, 68.0]
+      slope_hz: [-14.0, 14.0]
+      amplitude_drop_db: [8.0, 18.0]
+      weak_component_probability: 0.80
+      weak_drop_db: [18.0, 30.0]
+    close_order:
+      center_hz: [95.0, 300.0]
+      gap_hz: [4.0, 14.0]
+      amplitude_drop_db: [2.0, 18.0]
+      weak_component_probability: 0.45
+      weak_drop_db: [16.0, 28.0]
+  amplitude_params:
+    secondary_drop_db: [0.0, 14.0]
+    weak_component_probability: 0.30
+    weak_drop_db: [14.0, 28.0]
+  noise_types:
+    white: 0.55
+    colored: 0.27
+    impulsive: 0.08
+    trend: 0.10
+
+stft:
+  hop_length: 4
+  target_n_fft: 256
+  log_eps: 1.0e-6
+  scales:
+    - n_fft: 128
+      win_length: 64
+    - n_fft: 256
+      win_length: 128
+    - n_fft: 512
+      win_length: 256
+
+active_count:
+  num_classes: 6
+  base_channels: 24
+  depth: 3
+  dropout: 0.10
+  use_aux_features: true
+  aux_feature_dim: 20
+  use_peak_features: true
+  peak_feature_dim: 16
+  aux_hidden: 56
+
+train:
+  steps: 900
+  batch_size: 20
+  lr: 0.00022
+  weight_decay: 0.00001
+  grad_clip: 1.0
+  print_every: 75
+  save_every: 300
+  val_batches: 8
+  ordinal_weight: 0.35
+  class_weights:
+    active_1: 1.0
+    active_2: 1.0
+    active_3: 1.0
+    active_4: 1.10
+    active_5: 1.20
+    active_6: 1.30

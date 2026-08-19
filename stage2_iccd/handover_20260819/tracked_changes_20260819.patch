@@ -1,0 +1,2024 @@
+diff --git a/ifnet_stage1/src/ifnet_stage1/simulation.py b/ifnet_stage1/src/ifnet_stage1/simulation.py
+index 07e28c0..23c76d1 100644
+--- a/ifnet_stage1/src/ifnet_stage1/simulation.py
++++ b/ifnet_stage1/src/ifnet_stage1/simulation.py
+@@ -31,6 +31,7 @@ class SimConfig:
+     scenario_weights: dict[str, float] | None = None
+     noise_types: dict[str, float] | None = None
+     scenario_params: dict[str, dict] | None = None
++    amplitude_params: dict | None = None
+     active_components: object = None
+ 
+ 
+@@ -85,7 +86,7 @@ class ChirpSimulator:
+             active_count = self._active_count()
+             if_hz = self._make_if_curves(scenario)
+             metadata = getattr(self, "_last_metadata", {})
+-            amps = self._make_amplitudes(active_count)
++            amps = self._make_amplitudes(active_count, scenario=scenario)
+             comps = self._render_components(if_hz, amps)
+             clean_sig = comps.sum(dim=0)
+             noisy = self._add_noise(clean_sig, noise_name)
+@@ -256,6 +257,115 @@ class ChirpSimulator:
+             curves.append(fc + 90.0 + self._rand(-50.0, 50.0) * self.u)
+         return torch.stack(curves)
+ 
++    def _scenario_harmonic_order(self) -> torch.Tensor:
++        """Run-up/run-down order tracks with an approximately harmonic structure."""
++
++        params = self._scenario_params("harmonic_order")
++        base = self._rand_range(params, "base_hz", 52.0, 68.0)
++        z = self.u - 0.5
++        fundamental = (
++            base
++            + self._rand_range(params, "slope_hz", -16.0, 16.0) * z
++            + self._rand_range(params, "curvature_hz", -8.0, 8.0) * z.pow(2)
++            + self._rand_range(params, "modulation_hz", 0.5, 2.5)
++            * torch.sin(2.0 * torch.pi * self._rand_range(params, "modulation_cycles", 0.3, 1.1) * self.u)
++        )
++        jitter = self._rand_range(params, "order_jitter_hz", 0.0, 1.2)
++        curves = []
++        for order in range(1, self.cfg.num_components + 1):
++            local = self._rand(-jitter, jitter) if jitter > 0 else 0.0
++            curves.append(order * fundamental + local)
++        return torch.stack(curves)
++
++    def _scenario_weak_harmonic(self) -> torch.Tensor:
++        """Harmonic IF geometry paired with weak high-order amplitudes."""
++
++        params = dict(self._scenario_params("harmonic_order"))
++        params.update(self._scenario_params("weak_harmonic"))
++        base = self._rand_range(params, "base_hz", 52.0, 68.0)
++        z = self.u - 0.5
++        fundamental = (
++            base
++            + self._rand_range(params, "slope_hz", -14.0, 14.0) * z
++            + self._rand_range(params, "curvature_hz", -7.0, 7.0) * z.pow(2)
++        )
++        return torch.stack([order * fundamental for order in range(1, self.cfg.num_components + 1)])
++
++    def _scenario_close_order(self) -> torch.Tensor:
++        """Closely spaced order/sideband tracks used by the gear specialist."""
++
++        params = self._scenario_params("close_order")
++        center = self._rand_range(params, "center_hz", 95.0, 300.0)
++        gap = self._rand_range(params, "gap_hz", 4.0, 14.0)
++        z = self.u - 0.5
++        common = (
++            center
++            + self._rand_range(params, "slope_hz", -22.0, 22.0) * z
++            + self._rand_range(params, "modulation_hz", 1.0, 6.0)
++            * torch.sin(2.0 * torch.pi * self._rand_range(params, "modulation_cycles", 0.35, 1.3) * self.u)
++        )
++        center_index = 0.5 * (self.cfg.num_components - 1)
++        curves = [
++            common + (idx - center_index) * gap + self._rand(-0.6, 0.6)
++            for idx in range(self.cfg.num_components)
++        ]
++        return torch.stack(curves)
++
++    def _scenario_acoustic_multitone(self) -> torch.Tensor:
++        """High-cycle acoustic ridges after adaptive-window normalization."""
++
++        params = self._scenario_params("acoustic_multitone")
++        q = self.cfg.num_components
++        low = self._rand_range(params, "low_hz", 85.0, 150.0)
++        high = self._rand_range(params, "high_hz", 330.0, 425.0)
++        centers = torch.linspace(low, high, q)
++        curves = []
++        for idx, center in enumerate(centers):
++            depth = self._rand_range(params, "depth_hz", 8.0, 38.0)
++            rate = self._rand_range(params, "rate_cycles", 0.6, 3.2)
++            phase = self._rand(0.0, 2.0 * torch.pi)
++            trend = self._rand_range(params, "trend_hz", -35.0, 35.0) * (self.u - 0.5)
++            curves.append(center + trend + depth * torch.sin(2.0 * torch.pi * rate * self.u + phase + idx))
++        return torch.stack(curves)
++
++    def _scenario_interleaved_crossing(self) -> torch.Tensor:
++        """Several close/crossing tracks for difficult K=4–6 counting."""
++
++        params = self._scenario_params("interleaved_crossing")
++        q = self.cfg.num_components
++        low = self._rand_range(params, "low_hz", 60.0, 115.0)
++        high = self._rand_range(params, "high_hz", 330.0, 420.0)
++        curves = []
++        for idx in range(q):
++            direction = 1.0 if idx % 2 == 0 else -1.0
++            start = low + (idx // 2) * self._rand_range(params, "gap_hz", 8.0, 22.0)
++            end = high - (idx // 2) * self._rand_range(params, "gap_hz", 8.0, 22.0)
++            if direction < 0:
++                start, end = end, start
++            wiggle = self._rand_range(params, "wiggle_hz", 2.0, 14.0) * torch.sin(
++                2.0 * torch.pi * self._rand_range(params, "wiggle_cycles", 0.5, 1.8) * self.u
++                + self._rand(0.0, 2.0 * torch.pi)
++            )
++            curves.append(start + (end - start) * self.u + wiggle)
++        return torch.stack(curves)
++
++    def _scenario_intermittent_weak(self) -> torch.Tensor:
++        """Weak components with time-localized envelopes and close IF gaps."""
++
++        params = self._scenario_params("intermittent_weak")
++        center = self._rand_range(params, "center_hz", 100.0, 310.0)
++        gap = self._rand_range(params, "gap_hz", 5.0, 18.0)
++        common = center + self._rand_range(params, "slope_hz", -45.0, 45.0) * (self.u - 0.5)
++        return torch.stack(
++            [
++                common
++                + (idx - 0.5 * (self.cfg.num_components - 1)) * gap
++                + self._rand_range(params, "modulation_hz", 0.0, 5.0)
++                * torch.sin(2.0 * torch.pi * self._rand_range(params, "modulation_cycles", 0.5, 2.0) * self.u)
++                for idx in range(self.cfg.num_components)
++            ]
++        )
++
+     def _short_overlap_curves(self) -> torch.Tensor:
+         c = self._rand(0.35, 0.65)
+         half_width = self._rand(0.045, 0.09)
+@@ -274,16 +384,28 @@ class ChirpSimulator:
+             curves.append(common + 100.0 + self._rand(-25.0, 25.0) * self.u)
+         return torch.stack(curves)
+ 
+-    def _make_amplitudes(self, active_count: int | None = None) -> torch.Tensor:
++    def _make_amplitudes(self, active_count: int | None = None, scenario: str | None = None) -> torch.Tensor:
+         amps = []
+         active_count = self.cfg.num_components if active_count is None else int(active_count)
++        global_params = dict(self.cfg.amplitude_params or {})
++        scenario_params = self._scenario_params(str(scenario)) if scenario else {}
++        drop_range = scenario_params.get("amplitude_drop_db", global_params.get("secondary_drop_db", [0.0, 12.0]))
++        weak_range = scenario_params.get("weak_drop_db", global_params.get("weak_drop_db", [14.0, 30.0]))
++        weak_probability = float(
++            scenario_params.get("weak_component_probability", global_params.get("weak_component_probability", 0.0))
++        )
+         for i in range(self.cfg.num_components):
+             if i >= active_count:
+                 amps.append(torch.zeros_like(self.u))
+                 continue
+             base = self._rand(0.55, 1.15)
+             if i > 0:
+-                db_drop = self._rand(0.0, 12.0)
++                use_weak = self._rand(0.0, 1.0) < weak_probability
++                selected_range = weak_range if use_weak else drop_range
++                if isinstance(selected_range, (list, tuple)) and len(selected_range) == 2:
++                    db_drop = self._rand(float(selected_range[0]), float(selected_range[1]))
++                else:
++                    db_drop = float(selected_range)
+                 base = base * float(10.0 ** (-db_drop / 20.0))
+             mod_depth = self._rand(0.04, 0.28)
+             rate = self._rand(0.3, 2.0)
+@@ -418,5 +540,6 @@ def sim_config_from_dict(data: dict) -> SimConfig:
+         scenario_weights=dict(data.get("scenario_weights", {name: 1.0 for name in SCENARIOS})),
+         noise_types=dict(data.get("noise_types", {"white": 1.0})),
+         scenario_params=dict(data.get("scenario_params", {})),
++        amplitude_params=dict(data.get("amplitude_params", {})),
+         active_components=data.get("active_components"),
+     )
+diff --git a/stage2_iccd/README.md b/stage2_iccd/README.md
+index febdf0c..909d822 100644
+--- a/stage2_iccd/README.md
++++ b/stage2_iccd/README.md
+@@ -257,6 +257,20 @@ $env:PYTHONPATH="stage2_iccd/src;ifnet_stage1/src"
+ .\.venv_ifnet\Scripts\python.exe -m stage2_iccd.p3_real_signal_pipeline --npy-dir path\to\npy_signals --output-dir stage2_iccd/runs/p3_real_signal_entry --max-files 16
+ ```
+ 
++Mixed-rate MAT real-signal validation with physical-Hz correction, guarded
++1/2/3-component routing, component completion, and windowed ACMD checks:
++
++```powershell
++$env:PYTHONPATH="stage2_iccd/src;ifnet_stage1/src"
++.\.venv_ifnet\Scripts\python.exe -m stage2_iccd.real_signal_validation --config stage2_iccd/configs/real_signal_validation.json --output-dir stage2_iccd/runs/real_signal_validation_v1
++```
++
++The default inference timebase is now `duration_normalized`: a complete record
++is mapped to the model's one-second axis, the router and Stage1 both run at the
++model sampling rate, and model frequencies are converted back to physical Hz
++using the source-record duration. Use `--timebase-mode legacy` only to reproduce
++older outputs.
++
+ Optional scenario hints can be supplied when a file is known to be crossing-like:
+ 
+ ```powershell
+@@ -341,3 +355,19 @@ For a closer match to the stage-1 soft top-2 workflow, `configs/frozen_ifnet.yam
+ - `p3_real_signal_pipeline.py` is the first P3 entrypoint: it scans a directory of `.npy` signals, runs STFT domain-gap diagnostics, runs P2.5 routed inference for each file, and writes `p3_summary.json` plus `p3_report.html`.
+ - P3 keeps Stage1 frozen. The report only decides whether Stage2-only tuning is reasonable; it does not automatically fine-tune any checkpoint.
+ - Smoke output was generated under `stage2_iccd/runs/p3_real_signal_entry_smoke` from two temporary synthetic `.npy` signals. The crossing-like sample routed to the P2.5 crossing branch with top-2 weight sum `1.0`; the simple two-component sample routed to the multi branch.
++
++## Current 1–6 Component Gear Extension
++
++- `active_count_1to6_gear_p1.yaml` trains an ordinal-aware 1–6 active-count classifier on ordinary chirps plus gear-specific harmonic-order, weak-harmonic, and close-order scenarios.
++- `gear_variable_1to6_guided_p4.yaml` documents the latest six-slot training setup. The deployed guarded checkpoint remains `runs/gear_variable_1to6_p1/latest.pt`, because later component-wise fusion experiments did not pass the synthetic reconstruction regression.
++- Six-component matching uses a Hungarian assignment for `Q > 4`, avoiding repeated enumeration of all 720 permutations.
++- `P15PipelineConfig.variable_checkpoint` enables the six-slot branch while preserving the established one-, two-, and three-component specialists.
++- Low-confidence 4–6 predictions require a larger common-ICCD reconstruction gain before they can replace the stable path. ACMD remains a separately gated windowed refiner.
++
++Train and validate the extension:
++
++```powershell
++$env:PYTHONPATH="stage2_iccd/src;ifnet_stage1/src"
++.\.venv_ifnet\Scripts\python.exe -m stage2_iccd.train_active_count --config stage2_iccd/configs/active_count_1to6_gear_p1.yaml
++.\.venv_ifnet\Scripts\python.exe -m stage2_iccd.real_signal_validation --config stage2_iccd/configs/real_signal_validation.json --output-dir stage2_iccd/runs/real_signal_validation_v2_1to6
++```
+diff --git a/stage2_iccd/pyproject.toml b/stage2_iccd/pyproject.toml
+index 529bcea..6b29395 100644
+--- a/stage2_iccd/pyproject.toml
++++ b/stage2_iccd/pyproject.toml
+@@ -10,6 +10,7 @@ requires-python = ">=3.10"
+ dependencies = [
+   "torch>=2.0",
+   "numpy>=1.24",
++  "scipy>=1.10",
+   "matplotlib>=3.7",
+   "pyyaml>=6.0",
+   "reportlab>=5.0",
+@@ -18,11 +19,21 @@ dependencies = [
+ 
+ [project.scripts]
+ stage2-train-iccd = "stage2_iccd.train_stage2:main"
++stage2-train-acmd-unrolled = "stage2_iccd.train_acmd_unrolled:main"
++stage2-export-acmd-candidates = "stage2_iccd.export_acmd_candidates:main"
++stage2-train-acmd-selector = "stage2_iccd.train_acmd_selector:main"
++stage2-eval-acmd-selector = "stage2_iccd.eval_acmd_selector:main"
+ stage2-smoke = "stage2_iccd.smoke_test:main"
++stage2-smoke-acmd-unrolled = "stage2_iccd.smoke_acmd_unrolled:main"
+ stage2-eval-scenarios = "stage2_iccd.eval_scenarios:main"
+ stage2-train-active-count = "stage2_iccd.train_active_count:main"
+ stage2-eval-active-count = "stage2_iccd.eval_active_count:main"
+ stage2-eval-active-routed = "stage2_iccd.eval_active_routed_stage2:main"
++stage2-validate-real-signals = "stage2_iccd.real_signal_validation:main"
++stage2-eval-adaptive-set2 = "stage2_iccd.eval_adaptive_set2:main"
++stage2-train-signed-iq = "stage2_iccd.train_signed_iq:main"
++stage2-eval-signed-iq-set2 = "stage2_iccd.eval_signed_iq_set2:main"
++stage2-eval-signed-iq-synthetic = "stage2_iccd.eval_signed_iq_synthetic:main"
+ 
+ [tool.setuptools.packages.find]
+ where = ["src"]
+diff --git a/stage2_iccd/scripts/analyze_reference_style_signals.py b/stage2_iccd/scripts/analyze_reference_style_signals.py
+index c5a8f8b..5c05d2e 100644
+--- a/stage2_iccd/scripts/analyze_reference_style_signals.py
++++ b/stage2_iccd/scripts/analyze_reference_style_signals.py
+@@ -78,10 +78,14 @@ def main() -> None:
+         out, route = model.run(batch, args.fs)
+         pred = out["refined_if_hz"][0].detach().cpu().numpy()
+         initial = out["initial_if_hz"][0].detach().cpu().numpy()
++        reconstruction = out["reconstruction"][0].detach().cpu().numpy()
++        np.save(signal_dir / f"{template_name}_reconstruction.npy", reconstruction.astype(np.float32))
+         image_path = plot_dir / f"{template_name}.png"
+         save_analysis_plot(
+             image_path=image_path,
+             signal=signal_np,
++            clean=sample["clean"],
++            reconstruction=reconstruction,
+             true_if=sample["if_hz"],
+             pred_if=pred,
+             initial_if=initial,
+@@ -95,8 +99,10 @@ def main() -> None:
+             "components_in_signal": int(sample["if_hz"].shape[0]),
+             "model_output_components": int(pred.shape[0]),
+             "signal_path": str(signal_dir / f"{template_name}.npy"),
++            "reconstruction_path": str(signal_dir / f"{template_name}_reconstruction.npy"),
+             "truth_path": str(signal_dir / f"{template_name}_truth.npz"),
+             "plot_path": str(image_path),
++            "reconstruction_snr_db": reconstruction_snr_db_np(sample["clean"], reconstruction),
+             **route,
+         }
+         rows.append(row)
+@@ -213,6 +219,8 @@ def gaussian(u: np.ndarray, center: float, width: float) -> np.ndarray:
+ def save_analysis_plot(
+     image_path: Path,
+     signal: np.ndarray,
++    clean: np.ndarray,
++    reconstruction: np.ndarray,
+     true_if: np.ndarray,
+     pred_if: np.ndarray,
+     initial_if: np.ndarray,
+@@ -223,8 +231,8 @@ def save_analysis_plot(
+ ) -> None:
+     spec, freq, frame_times = spectrogram_for_plot(signal, fs)
+     t = np.arange(signal.shape[-1]) / fs
+-    fig, axes = plt.subplots(1, 2, figsize=(12.2, 4.6), sharex=True, sharey=True, constrained_layout=True)
+-    for ax, show_pred in ((axes[0], False), (axes[1], True)):
++    fig, axes = plt.subplots(2, 2, figsize=(12.8, 7.4), constrained_layout=True)
++    for ax, show_pred in ((axes[0, 0], False), (axes[0, 1], True)):
+         ax.imshow(
+             spec,
+             origin="lower",
+@@ -243,10 +251,26 @@ def save_analysis_plot(
+         ax.set_ylim(0.0, freq_max + 55.0)
+         ax.set_xlabel("Time (s)")
+         ax.grid(alpha=0.16, linewidth=0.6)
+-    axes[0].set_title("synthesized signal STFT + template IF")
+-    axes[1].set_title("model output on synthesized signal")
+-    axes[0].set_ylabel("Frequency (Hz)")
+-    axes[1].legend(loc="upper right", fontsize=8)
++    axes[0, 0].set_title("synthesized signal STFT + template IF")
++    axes[0, 1].set_title("model output on synthesized signal")
++    axes[0, 0].set_ylabel("Frequency (Hz)")
++    axes[0, 1].legend(loc="upper right", fontsize=8)
++    axes[1, 0].plot(t, signal, color="#64748b", linewidth=0.75, alpha=0.60, label="noisy input")
++    axes[1, 0].plot(t, clean, color="#16a34a", linewidth=1.0, alpha=0.86, label="clean signal")
++    axes[1, 0].plot(t, reconstruction, color="#ffcc33", linewidth=0.95, linestyle="--", label="Stage2 reconstruction")
++    axes[1, 0].set_title(f"time-domain reconstruction | SNR={reconstruction_snr_db_np(clean, reconstruction):.2f} dB")
++    axes[1, 0].set_xlabel("Time (s)")
++    axes[1, 0].set_ylabel("Amplitude")
++    axes[1, 0].grid(alpha=0.18, linewidth=0.6)
++    axes[1, 0].legend(loc="upper right", fontsize=8)
++    residual = clean - reconstruction
++    axes[1, 1].plot(t, residual, color="#ef4444", linewidth=0.75, label="clean - reconstruction")
++    axes[1, 1].axhline(0.0, color="#334155", linewidth=0.6, alpha=0.65)
++    axes[1, 1].set_title("time-domain residual")
++    axes[1, 1].set_xlabel("Time (s)")
++    axes[1, 1].set_ylabel("Amplitude")
++    axes[1, 1].grid(alpha=0.18, linewidth=0.6)
++    axes[1, 1].legend(loc="upper right", fontsize=8)
+     fig.suptitle(
+         f"{title} | route pred={int(route['route_pred_active'])}, conf={route['route_confidence']:.3f}",
+         fontsize=11,
+@@ -271,6 +295,14 @@ def spectrogram_for_plot(signal: np.ndarray, fs: float):
+     return image, freqs, times
+ 
+ 
++def reconstruction_snr_db_np(reference: np.ndarray, estimate: np.ndarray) -> float:
++    reference = np.asarray(reference, dtype=np.float32)
++    estimate = np.asarray(estimate, dtype=np.float32)
++    signal_power = float(np.mean(reference**2) + 1.0e-9)
++    noise_power = float(np.mean((reference - estimate) ** 2) + 1.0e-9)
++    return float(10.0 * np.log10(signal_power / noise_power))
++
++
+ def save_overview(path: Path, items: list[tuple[str, Path, dict[str, Any]]]) -> None:
+     cols = 2
+     rows = int(np.ceil(len(items) / cols))
+diff --git a/stage2_iccd/scripts/plot_old_new_stage2_comparison.py b/stage2_iccd/scripts/plot_old_new_stage2_comparison.py
+index bf0c9c6..a6515ef 100644
+--- a/stage2_iccd/scripts/plot_old_new_stage2_comparison.py
++++ b/stage2_iccd/scripts/plot_old_new_stage2_comparison.py
+@@ -136,10 +136,14 @@ def main() -> None:
+                 batch=batch,
+                 old_if=old_out["refined_if_hz"],
+                 new_if=new_out["refined_if_hz"],
++                old_reconstruction=old_out["reconstruction"],
++                new_reconstruction=new_out["reconstruction"],
+                 image_path=image,
+                 title=f"{scenario} | active={active}",
+                 old_mae=old_metrics["if_mae_hz"],
+                 new_mae=new_metrics["if_mae_hz"],
++                old_snr=old_metrics["rec_snr_db"],
++                new_snr=new_metrics["rec_snr_db"],
+                 route=route,
+                 fs=sim_cfg.fs,
+                 freq_max=sim_cfg.freq_max,
+@@ -207,15 +211,22 @@ def save_comparison_plot(
+     batch: dict[str, Any],
+     old_if: torch.Tensor,
+     new_if: torch.Tensor,
++    old_reconstruction: torch.Tensor,
++    new_reconstruction: torch.Tensor,
+     image_path: Path,
+     title: str,
+     old_mae: float,
+     new_mae: float,
++    old_snr: float,
++    new_snr: float,
+     route: dict[str, float],
+     fs: float,
+     freq_max: float,
+ ) -> None:
+     signal = batch["signal"][0].detach().cpu()
++    clean = batch["clean"][0].detach().cpu()
++    old_rec = old_reconstruction[0].detach().cpu()
++    new_rec = new_reconstruction[0].detach().cpu()
+     target = batch["if_hz"][0].detach().cpu()
+     active_mask = batch["active_mask"][0].detach().cpu()
+     old_aligned = align_prediction(old_if[0].detach().cpu(), target, active_mask)
+@@ -223,10 +234,10 @@ def save_comparison_plot(
+     spec, freq, frame_times = spectrogram_for_plot(signal, fs)
+     sample_times = np.arange(target.shape[-1]) / fs
+ 
+-    fig, axes = plt.subplots(1, 2, figsize=(12.8, 4.6), sharex=True, sharey=True, constrained_layout=True)
++    fig, axes = plt.subplots(2, 2, figsize=(13.2, 7.2), constrained_layout=True)
+     for ax, pred, label, mae, color in (
+-        (axes[0], old_aligned, "old generic Stage2", old_mae, "#4da3ff"),
+-        (axes[1], new_aligned, "new active-routed Stage2", new_mae, "#ffcc33"),
++        (axes[0, 0], old_aligned, "old generic Stage2", old_mae, "#4da3ff"),
++        (axes[0, 1], new_aligned, "new active-routed Stage2", new_mae, "#ffcc33"),
+     ):
+         ax.imshow(
+             spec,
+@@ -243,8 +254,22 @@ def save_comparison_plot(
+         ax.set_xlabel("Time (s)")
+         ax.grid(alpha=0.16, linewidth=0.6)
+         ax.set_ylim(0.0, freq_max + 80.0)
+-    axes[0].set_ylabel("Frequency (Hz)")
+-    axes[1].legend(loc="upper right", fontsize=8)
++    axes[0, 0].set_ylabel("Frequency (Hz)")
++    axes[0, 1].legend(loc="upper right", fontsize=8)
++    for ax, rec, label, snr, color in (
++        (axes[1, 0], old_rec, "old reconstruction", old_snr, "#4da3ff"),
++        (axes[1, 1], new_rec, "new reconstruction", new_snr, "#ffcc33"),
++    ):
++        ax.plot(sample_times, signal.numpy(), color="#64748b", linewidth=0.75, alpha=0.55, label="noisy input")
++        ax.plot(sample_times, clean.numpy(), color="#16a34a", linewidth=1.0, alpha=0.86, label="clean signal")
++        ax.plot(sample_times, rec.numpy(), color=color, linewidth=0.95, linestyle="--", label="reconstruction")
++        residual = clean.numpy() - rec.numpy()
++        ax.plot(sample_times, residual, color="#ef4444", linewidth=0.65, alpha=0.55, label="clean - rec")
++        ax.set_title(f"{label}\nRec SNR={snr:.2f} dB")
++        ax.set_xlabel("Time (s)")
++        ax.set_ylabel("Amplitude")
++        ax.grid(alpha=0.18, linewidth=0.6)
++    axes[1, 1].legend(loc="upper right", fontsize=8)
+     route_text = (
+         f"route: pred={int(route['route_pred_active'])}, true={int(route['route_true_active'])}, "
+         f"conf={route['route_confidence']:.3f}"
+diff --git a/stage2_iccd/src/stage2_iccd/__init__.py b/stage2_iccd/src/stage2_iccd/__init__.py
+index fa9b9a1..b655c98 100644
+--- a/stage2_iccd/src/stage2_iccd/__init__.py
++++ b/stage2_iccd/src/stage2_iccd/__init__.py
+@@ -1,9 +1,12 @@
+ """Differentiable ICCD unfolding for stage 2."""
+ 
+ from .differentiable_iccd import DifferentiableICCD, ICCDConfig
++from .acmd_unrolled import ACMDUnrolledConfig, ACMDUnrolledRefiner
+ from .model import Stage2ICCDModel, Stage2ModelConfig
+ 
+ __all__ = [
++    "ACMDUnrolledConfig",
++    "ACMDUnrolledRefiner",
+     "DifferentiableICCD",
+     "ICCDConfig",
+     "Stage2ICCDModel",
+diff --git a/stage2_iccd/src/stage2_iccd/active_count.py b/stage2_iccd/src/stage2_iccd/active_count.py
+index 1702cad..48d9434 100644
+--- a/stage2_iccd/src/stage2_iccd/active_count.py
++++ b/stage2_iccd/src/stage2_iccd/active_count.py
+@@ -24,6 +24,7 @@ class ActiveCountConfig:
+     use_peak_features: bool = False
+     peak_feature_dim: int = 8
+     aux_hidden: int = 40
++    include_reject_class: bool = False
+ 
+ 
+ def active_count_config_from_dict(data: dict | None) -> ActiveCountConfig:
+@@ -38,15 +39,20 @@ def active_count_config_from_dict(data: dict | None) -> ActiveCountConfig:
+         use_peak_features=bool(data.get("use_peak_features", False)),
+         peak_feature_dim=int(data.get("peak_feature_dim", 8)),
+         aux_hidden=int(data.get("aux_hidden", 40)),
++        include_reject_class=bool(data.get("include_reject_class", False)),
+     )
+ 
+ 
+-def active_count_names(num_classes: int) -> tuple[str, ...]:
++def active_count_names(num_classes: int, include_reject_class: bool = False) -> tuple[str, ...]:
++    if include_reject_class:
++        if int(num_classes) < 2:
++            raise ValueError("A reject-aware active-count head needs at least two classes.")
++        return ("reject",) + tuple(f"active_{idx}" for idx in range(1, int(num_classes)))
+     return tuple(f"active_{idx}" for idx in range(1, int(num_classes) + 1))
+ 
+ 
+ class ActiveCountClassifier(nn.Module):
+-    """Classify whether the mixture has one or two active components."""
++    """Classify the number of active components represented by the head."""
+ 
+     def __init__(self, in_channels: int, cfg: ActiveCountConfig, num_classes: int = 2):
+         super().__init__()
+@@ -98,11 +104,15 @@ class ActiveCountClassifier(nn.Module):
+         return self.classifier(pooled)
+ 
+ 
+-def active_count_labels(active_mask: torch.Tensor, num_classes: int | None = None) -> torch.Tensor:
++def active_count_labels(
++    active_mask: torch.Tensor,
++    num_classes: int | None = None,
++    include_reject_class: bool = False,
++) -> torch.Tensor:
+     if num_classes is None:
+         num_classes = len(ACTIVE_COUNT_NAMES)
+     counts = active_mask.to(dtype=torch.float32).sum(dim=1).round().long()
+-    labels = counts - 1
++    labels = counts if include_reject_class else counts - 1
+     return labels.clamp(0, int(num_classes) - 1)
+ 
+ 
+@@ -114,8 +124,11 @@ def active_count_metrics(logits: torch.Tensor, labels: torch.Tensor, names: tupl
+     margin = top2[:, 0] - top2[:, 1] if top2.shape[1] > 1 else torch.ones_like(top2[:, 0])
+     metrics = {
+         "accuracy": float((pred == labels).float().mean().detach().cpu()),
++        "within_one_accuracy": float(((pred - labels).abs() <= 1).float().mean().detach().cpu()),
++        "count_mae": float((pred - labels).abs().float().mean().detach().cpu()),
+         "confidence": float(top2[:, 0].mean().detach().cpu()),
+         "margin": float(margin.mean().detach().cpu()),
++        "ece": expected_calibration_error(probs, labels),
+     }
+     for idx, name in enumerate(names):
+         mask = labels == idx
+@@ -125,20 +138,50 @@ def active_count_metrics(logits: torch.Tensor, labels: torch.Tensor, names: tupl
+         else:
+             metrics[f"{name}_accuracy"] = float("nan")
+             metrics[f"{name}_count"] = 0.0
++    if names and names[0] == "reject":
++        truth_reject = labels == 0
++        pred_reject = pred == 0
++        tp = (truth_reject & pred_reject).float().sum()
++        metrics["reject_precision"] = float(
++            (tp / pred_reject.float().sum().clamp_min(1.0)).detach().cpu()
++        )
++        metrics["reject_recall"] = float(
++            (tp / truth_reject.float().sum().clamp_min(1.0)).detach().cpu()
++        )
+     return metrics
+ 
+ 
++def expected_calibration_error(
++    probs: torch.Tensor,
++    labels: torch.Tensor,
++    bins: int = 10,
++) -> float:
++    confidence, pred = probs.max(dim=1)
++    correct = (pred == labels).to(probs.dtype)
++    error = probs.new_tensor(0.0)
++    edges = torch.linspace(0.0, 1.0, bins + 1, device=probs.device, dtype=probs.dtype)
++    for idx in range(bins):
++        lower = edges[idx]
++        upper = edges[idx + 1]
++        mask = (confidence > lower) & (confidence <= upper)
++        if bool(mask.any()):
++            error = error + mask.float().mean() * (
++                confidence[mask].mean() - correct[mask].mean()
++            ).abs()
++    return float(error.detach().cpu())
++
++
+ def compute_peak_count_features(features: torch.Tensor, feature_dim: int = 8) -> torch.Tensor:
+     if features.ndim != 4:
+         raise ValueError(f"Expected features [B, C, F, T], got {tuple(features.shape)}")
+     ridge_map = features.mean(dim=1)
+     probs = torch.softmax(ridge_map / 0.35, dim=1)
+-    top_values = probs.topk(k=min(4, probs.shape[1]), dim=1).values
+-    if top_values.shape[1] < 4:
+-        pad = top_values.new_zeros((top_values.shape[0], 4 - top_values.shape[1], top_values.shape[2]))
++    top_values = probs.topk(k=min(6, probs.shape[1]), dim=1).values
++    if top_values.shape[1] < 6:
++        pad = top_values.new_zeros((top_values.shape[0], 6 - top_values.shape[1], top_values.shape[2]))
+         top_values = torch.cat([top_values, pad], dim=1)
+     ratios = top_values[:, 1:] / top_values[:, :1].clamp_min(1.0e-6)
+-    peak_counts = torch.stack(
++    legacy_features = torch.stack(
+         [
+             (ratios[:, 0] > 0.55).float().mean(dim=1),
+             (ratios[:, 1] > 0.45).float().mean(dim=1),
+@@ -151,6 +194,20 @@ def compute_peak_count_features(features: torch.Tensor, feature_dim: int = 8) ->
+         ],
+         dim=1,
+     )
++    extended_features = torch.stack(
++        [
++            (ratios[:, 3] > 0.28).float().mean(dim=1),
++            (ratios[:, 4] > 0.22).float().mean(dim=1),
++            top_values[:, 2].mean(dim=1),
++            top_values[:, 3].mean(dim=1),
++            top_values[:, 4].mean(dim=1),
++            top_values[:, 5].mean(dim=1),
++            ratios[:, 3].mean(dim=1),
++            ratios[:, 4].mean(dim=1),
++        ],
++        dim=1,
++    )
++    peak_counts = torch.cat([legacy_features, extended_features], dim=1)
+     if peak_counts.shape[1] < feature_dim:
+         pad = peak_counts.new_zeros((peak_counts.shape[0], feature_dim - peak_counts.shape[1]))
+         peak_counts = torch.cat([peak_counts, pad], dim=1)
+diff --git a/stage2_iccd/src/stage2_iccd/candidates.py b/stage2_iccd/src/stage2_iccd/candidates.py
+index ca12a9c..60b31eb 100644
+--- a/stage2_iccd/src/stage2_iccd/candidates.py
++++ b/stage2_iccd/src/stage2_iccd/candidates.py
+@@ -275,3 +275,105 @@ class STFTPeakCandidateProvider:
+             values.append(weight * freqs[idx])
+         weight_sum = torch.stack(weights, dim=0).sum(dim=0).clamp_min(1.0e-8)
+         return torch.stack(values, dim=0).sum(dim=0) / weight_sum
++
++
++class GearOrderCandidateProvider:
++    """Candidate bank for gear-order, weak-harmonic and close-ridge signals.
++
++    The first candidate keeps unconstrained STFT peaks. The second expands the
++    lowest detected ridge into integer orders, and the optional third candidate
++    is a smoothed unconstrained ridge set. Stage2 can therefore choose a
++    physical order prior without forcing it on close sidebands or non-harmonic
++    data.
++    """
++
++    signal_only = True
++
++    def __init__(
++        self,
++        num_components: int,
++        num_candidates: int = 3,
++        smooth_kernel: int = 31,
++        harmonic_search_radius_hz: float = 12.0,
++        **peak_kwargs,
++    ):
++        self.num_components = max(1, int(num_components))
++        self.num_candidates = max(1, int(num_candidates))
++        self.smooth_kernel = int(smooth_kernel)
++        self.harmonic_search_radius_hz = float(harmonic_search_radius_hz)
++        self.peak = STFTPeakCandidateProvider(
++            num_components=self.num_components,
++            num_candidates=1,
++            smooth_kernel=self.smooth_kernel,
++            **peak_kwargs,
++        )
++        self.freq_min = self.peak.freq_min
++        self.freq_max = self.peak.freq_max
++
++    def __call__(self, signal: torch.Tensor, n_samples: int) -> torch.Tensor:
++        raw = self.peak(signal, n_samples)[:, 0]
++        base = make_smooth_candidate(raw[:, :1], kernel_size=self.smooth_kernel)
++        orders = torch.arange(
++            1,
++            self.num_components + 1,
++            device=raw.device,
++            dtype=raw.dtype,
++        ).view(1, -1, 1)
++        harmonic = (base * orders).clamp(self.freq_min, self.freq_max)
++        guided = self._guided_harmonic(signal, base, n_samples)
++        candidates = [raw, guided]
++        if self.num_candidates > 2:
++            candidates.append(make_smooth_candidate(raw, kernel_size=self.smooth_kernel))
++        if self.num_candidates > 3:
++            candidates.append(harmonic)
++        if self.num_candidates > 4:
++            hybrid = raw.clone()
++            split = min(3, self.num_components)
++            hybrid[:, split:] = harmonic[:, split:]
++            candidates.append(hybrid)
++        while len(candidates) < self.num_candidates:
++            candidates.append(candidates[-1].clone())
++        return torch.stack(candidates[: self.num_candidates], dim=1)
++
++    def _guided_harmonic(self, signal: torch.Tensor, base: torch.Tensor, n_samples: int) -> torch.Tensor:
++        window = torch.hann_window(self.peak.win_length, device=signal.device, dtype=signal.dtype)
++        magnitude = torch.stft(
++            signal,
++            n_fft=self.peak.n_fft,
++            hop_length=self.peak.hop_length,
++            win_length=self.peak.win_length,
++            window=window,
++            center=True,
++            return_complex=True,
++        ).abs()
++        frequencies = torch.linspace(
++            0.0,
++            self.peak.fs / 2.0,
++            self.peak.n_fft // 2 + 1,
++            device=signal.device,
++            dtype=signal.dtype,
++        )
++        valid = (frequencies >= self.freq_min) & (frequencies <= self.freq_max)
++        local_mag = magnitude[:, valid]
++        local_freq = frequencies[valid]
++        frame_base = F.interpolate(base, size=local_mag.shape[-1], mode="linear", align_corners=False)
++        tracks = []
++        freq_view = local_freq.view(1, -1, 1)
++        for order in range(1, self.num_components + 1):
++            predicted = (float(order) * frame_base).clamp(self.freq_min, self.freq_max)
++            distance = (freq_view - predicted).abs()
++            masked = local_mag.masked_fill(distance > self.harmonic_search_radius_hz, float("-inf"))
++            peak_index = masked.argmax(dim=1)
++            rows = torch.arange(signal.shape[0], device=signal.device).view(-1, 1)
++            frames = torch.arange(local_mag.shape[-1], device=signal.device).view(1, -1)
++            peak_frequency = local_freq[peak_index]
++            peak_weight = local_mag[rows, peak_index, frames]
++            predicted_weight = torch.exp(-0.5 * (distance.gather(1, peak_index.unsqueeze(1)).squeeze(1) / 4.0).pow(2))
++            confidence = (peak_weight / local_mag.amax(dim=1).clamp_min(1.0e-8)).clamp(0.0, 1.0)
++            blend = (confidence * predicted_weight).clamp(0.15, 1.0)
++            tracks.append(blend * peak_frequency + (1.0 - blend) * predicted.squeeze(1))
++        frame_tracks = torch.stack(tracks, dim=1)
++        return F.interpolate(frame_tracks, size=n_samples, mode="linear", align_corners=False).clamp(
++            self.freq_min,
++            self.freq_max,
++        )
+diff --git a/stage2_iccd/src/stage2_iccd/eval_active_count.py b/stage2_iccd/src/stage2_iccd/eval_active_count.py
+index 8d610cf..972f4e0 100644
+--- a/stage2_iccd/src/stage2_iccd/eval_active_count.py
++++ b/stage2_iccd/src/stage2_iccd/eval_active_count.py
+@@ -23,6 +23,7 @@ from .active_count import (
+     active_count_metrics,
+ )
+ from .eval_scenarios import parse_noise_types
++from .train_active_count import inject_ood_samples
+ 
+ 
+ @torch.no_grad()
+@@ -35,16 +36,52 @@ def evaluate_checkpoint(
+     batches: int = 16,
+     batch_size: int = 8,
+     data_overrides: dict[str, Any] | None = None,
++    evaluation_seed: int | None = None,
++    middle_checkpoint: str | Path | None = None,
++    endpoint_confidence_threshold: float = 0.0,
++    middle_min_primary_confidence: float = 0.0,
+ ) -> dict[str, Any]:
+     device = choose_device(device_name)
+     ckpt = torch.load(checkpoint, map_location=device, weights_only=False)
+     cfg = ckpt["config"]
+     stft_cfg = stft_config_from_dict(cfg["stft"])
+     model_cfg = active_count_config_from_dict(ckpt.get("model_cfg", cfg.get("active_count")))
+-    names = tuple(ckpt.get("active_count_names", active_count_names(model_cfg.num_classes)))
++    names = tuple(
++        ckpt.get(
++            "active_count_names",
++            active_count_names(
++                model_cfg.num_classes,
++                include_reject_class=model_cfg.include_reject_class,
++            ),
++        )
++    )
+     model = ActiveCountClassifier(feature_channels(stft_cfg), model_cfg, num_classes=len(names)).to(device)
+     model.load_state_dict(ckpt["model"])
+     model.eval()
++    middle_model = None
++    if middle_checkpoint is not None:
++        middle_ckpt = torch.load(middle_checkpoint, map_location=device, weights_only=False)
++        middle_cfg = active_count_config_from_dict(
++            middle_ckpt.get("model_cfg", middle_ckpt["config"].get("active_count"))
++        )
++        middle_names = tuple(
++            middle_ckpt.get(
++                "active_count_names",
++                active_count_names(
++                    middle_cfg.num_classes,
++                    include_reject_class=middle_cfg.include_reject_class,
++                ),
++            )
++        )
++        if middle_names != names:
++            raise ValueError("Primary and middle-specialist class names do not match.")
++        middle_model = ActiveCountClassifier(
++            feature_channels(stft_cfg),
++            middle_cfg,
++            num_classes=len(names),
++        ).to(device)
++        middle_model.load_state_dict(middle_ckpt["model"])
++        middle_model.eval()
+ 
+     selected_scenarios = scenarios or ["linear", "quadratic", "cubic"]
+     selected_active = active_components or [1, 2]
+@@ -55,16 +92,32 @@ def evaluate_checkpoint(
+             if data_overrides:
+                 sim_data.update(data_overrides)
+             sim_data["active_components"] = int(active)
+-            sim_data["scenario_weights"] = {name: (1.0 if name == scenario else 0.0) for name in SCENARIOS}
++            configured = list(dict(sim_data.get("scenario_weights", {})).keys())
++            scenario_names = tuple(dict.fromkeys([*SCENARIOS, *configured, scenario]))
++            sim_data["scenario_weights"] = {name: (1.0 if name == scenario else 0.0) for name in scenario_names}
+             sim_cfg = sim_config_from_dict(sim_data)
+-            simulator = ChirpSimulator(sim_cfg, seed=int(cfg.get("seed", 0)) + 7000 + active * 97 + len(rows))
++            base_seed = int(cfg.get("seed", 0)) if evaluation_seed is None else int(evaluation_seed)
++            simulator = ChirpSimulator(
++                sim_cfg,
++                seed=base_seed + 7000 + active * 97 + len(rows),
++            )
+             metric_rows = []
+             losses = []
+             for _ in range(batches):
+                 batch = simulator.generate_batch(batch_size, device=device)
+                 feats, _ = log_spectrogram(batch["signal"], stft_cfg, sim_cfg.fs)
+-                labels = active_count_labels(batch["active_mask"], num_classes=len(names))
+-                logits = model(feats)
++                labels = active_count_labels(
++                    batch["active_mask"],
++                    num_classes=len(names),
++                    include_reject_class=model_cfg.include_reject_class,
++                )
++                logits = hybrid_middle_logits(
++                    model(feats),
++                    middle_model(feats) if middle_model is not None else None,
++                    include_reject_class=model_cfg.include_reject_class,
++                    endpoint_confidence_threshold=endpoint_confidence_threshold,
++                    middle_min_primary_confidence=middle_min_primary_confidence,
++                )
+                 losses.append(F.cross_entropy(logits, labels).detach())
+                 metric_rows.append(active_count_metrics(logits, labels, names=names))
+             row = {
+@@ -77,6 +130,41 @@ def evaluate_checkpoint(
+                 row[key] = float(np.nanmean(values)) if not all(np.isnan(value) for value in values) else float("nan")
+             rows.append(row)
+ 
++    if model_cfg.include_reject_class:
++        sim_data = dict(cfg["data"])
++        sim_cfg = sim_config_from_dict(sim_data)
++        base_seed = int(cfg.get("seed", 0)) if evaluation_seed is None else int(evaluation_seed)
++        simulator = ChirpSimulator(sim_cfg, seed=base_seed + 99001)
++        metric_rows = []
++        losses = []
++        for _ in range(batches):
++            batch = simulator.generate_batch(batch_size, device=device)
++            inject_ood_samples(batch, probability=1.0, simulator=simulator)
++            feats, _ = log_spectrogram(batch["signal"], stft_cfg, sim_cfg.fs)
++            labels = active_count_labels(
++                batch["active_mask"],
++                num_classes=len(names),
++                include_reject_class=True,
++            )
++            logits = hybrid_middle_logits(
++                model(feats),
++                middle_model(feats) if middle_model is not None else None,
++                include_reject_class=model_cfg.include_reject_class,
++                endpoint_confidence_threshold=endpoint_confidence_threshold,
++                middle_min_primary_confidence=middle_min_primary_confidence,
++            )
++            losses.append(F.cross_entropy(logits, labels).detach())
++            metric_rows.append(active_count_metrics(logits, labels, names=names))
++        ood_row = {
++            "scenario": "ood_reject",
++            "active_components": 0,
++            "loss": float(torch.stack(losses).mean().cpu()),
++        }
++        for key in metric_rows[0]:
++            values = [item[key] for item in metric_rows]
++            ood_row[key] = float(np.nanmean(values)) if not all(np.isnan(value) for value in values) else float("nan")
++        rows.append(ood_row)
++
+     aggregate = {"scenario": "aggregate", "active_components": -1}
+     for key in rows[0]:
+         if key not in {"scenario", "active_components"}:
+@@ -90,6 +178,10 @@ def evaluate_checkpoint(
+         "batches": batches,
+         "batch_size": batch_size,
+         "data_overrides": data_overrides or {},
++        "evaluation_seed": evaluation_seed,
++        "middle_checkpoint": str(middle_checkpoint) if middle_checkpoint is not None else None,
++        "endpoint_confidence_threshold": float(endpoint_confidence_threshold),
++        "middle_min_primary_confidence": float(middle_min_primary_confidence),
+         "rows": rows,
+     }
+     (out_dir / "active_count_metrics.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+@@ -100,6 +192,32 @@ def evaluate_checkpoint(
+     return payload
+ 
+ 
++def hybrid_middle_logits(
++    primary_logits: torch.Tensor,
++    middle_logits: torch.Tensor | None,
++    include_reject_class: bool,
++    endpoint_confidence_threshold: float = 0.0,
++    middle_min_primary_confidence: float = 0.0,
++) -> torch.Tensor:
++    if middle_logits is None:
++        return primary_logits
++    probabilities = torch.softmax(primary_logits, dim=1)
++    confidence, prediction = probabilities.max(dim=1)
++    count = prediction if include_reject_class else prediction + 1
++    use_middle = (
++        (count >= 2)
++        & (count <= 5)
++        & (confidence >= float(middle_min_primary_confidence))
++    )
++    if endpoint_confidence_threshold > 0.0:
++        uncertain_endpoint = (
++            ((count == 1) | (count == 6))
++            & (confidence < float(endpoint_confidence_threshold))
++        )
++        use_middle = use_middle | uncertain_endpoint
++    return torch.where(use_middle[:, None], middle_logits, primary_logits)
++
++
+ def main() -> None:
+     parser = argparse.ArgumentParser()
+     parser.add_argument("--checkpoint", required=True)
+@@ -112,6 +230,15 @@ def main() -> None:
+     parser.add_argument("--snr-db-min", type=float, default=None)
+     parser.add_argument("--snr-db-max", type=float, default=None)
+     parser.add_argument("--noise-types-json", default=None)
++    parser.add_argument(
++        "--evaluation-seed",
++        type=int,
++        default=None,
++        help="Checkpoint-independent seed for fair blind comparisons.",
++    )
++    parser.add_argument("--middle-checkpoint", default=None)
++    parser.add_argument("--endpoint-confidence-threshold", type=float, default=0.0)
++    parser.add_argument("--middle-min-primary-confidence", type=float, default=0.0)
+     args = parser.parse_args()
+ 
+     data_overrides: dict[str, Any] = {}
+@@ -131,6 +258,10 @@ def main() -> None:
+         batches=args.batches,
+         batch_size=args.batch_size,
+         data_overrides=data_overrides,
++        evaluation_seed=args.evaluation_seed,
++        middle_checkpoint=args.middle_checkpoint,
++        endpoint_confidence_threshold=args.endpoint_confidence_threshold,
++        middle_min_primary_confidence=args.middle_min_primary_confidence,
+     )
+     print(json.dumps(result, indent=2))
+ 
+diff --git a/stage2_iccd/src/stage2_iccd/eval_scenarios.py b/stage2_iccd/src/stage2_iccd/eval_scenarios.py
+index dec51a0..ef60855 100644
+--- a/stage2_iccd/src/stage2_iccd/eval_scenarios.py
++++ b/stage2_iccd/src/stage2_iccd/eval_scenarios.py
+@@ -62,7 +62,9 @@ def evaluate_checkpoint(
+         sim_data = dict(cfg["data"])
+         if data_overrides:
+             sim_data.update(data_overrides)
+-        sim_data["scenario_weights"] = {name: (1.0 if name == scenario else 0.0) for name in SCENARIOS}
++        configured = list(dict(sim_data.get("scenario_weights", {})).keys())
++        scenario_names = tuple(dict.fromkeys([*SCENARIOS, *configured, scenario]))
++        sim_data["scenario_weights"] = {name: (1.0 if name == scenario else 0.0) for name in scenario_names}
+         sim_cfg = sim_config_from_dict(sim_data)
+         simulator = ChirpSimulator(sim_cfg, seed=int(cfg.get("seed", 0)) + 1009 + len(rows))
+         metric_rows = []
+diff --git a/stage2_iccd/src/stage2_iccd/infer_p15_signal.py b/stage2_iccd/src/stage2_iccd/infer_p15_signal.py
+index 9433a70..ce33609 100644
+--- a/stage2_iccd/src/stage2_iccd/infer_p15_signal.py
++++ b/stage2_iccd/src/stage2_iccd/infer_p15_signal.py
+@@ -1,6 +1,7 @@
+ from __future__ import annotations
+ 
+ import argparse
++from dataclasses import dataclass
+ import json
+ from pathlib import Path
+ 
+@@ -16,6 +17,19 @@ from ifnet_stage1.config import choose_device
+ from .pipeline import P15PipelineConfig, P15Stage2Pipeline
+ 
+ 
++@dataclass(frozen=True)
++class PreparedSignal:
++    values: np.ndarray
++    source_fs: float
++    source_samples: int
++    source_duration_s: float
++    model_fs: float
++    model_samples: int
++    plot_fs: float
++    model_to_physical_hz: float
++    timebase_mode: str
++
++
+ def infer_signal(
+     input_npy: str | Path,
+     output_dir: str | Path,
+@@ -24,13 +38,25 @@ def infer_signal(
+     scenario_hint: str | None = None,
+     crossing_checkpoint: str | None = None,
+     target_samples: int | None = 1024,
++    model_fs: float = 1024.0,
++    timebase_mode: str = "duration_normalized",
++    active_checkpoint: str = "stage2_iccd/runs/active_count_simple_near_parallel/latest.pt",
++    three_checkpoint: str | None = None,
++    variable_checkpoint: str | None = None,
+ ) -> dict:
+     device = choose_device(device_name)
+     signal_np = np.load(input_npy).astype(np.float32)
+     if signal_np.ndim != 1:
+         raise ValueError(f"Expected a 1D signal array, got shape {signal_np.shape}.")
+-    original_samples = int(signal_np.shape[0])
+-    signal_np = prepare_signal(signal_np, target_samples=target_samples)
++    prepared = prepare_signal_with_timebase(
++        signal_np,
++        source_fs=fs,
++        target_samples=target_samples,
++        model_fs=model_fs,
++        timebase_mode=timebase_mode,
++    )
++    original_samples = prepared.source_samples
++    signal_np = prepared.values
+     signal = torch.from_numpy(signal_np[None]).to(device)
+     n_samples = signal.shape[-1]
+     dummy_if = torch.zeros((1, 2, n_samples), dtype=signal.dtype, device=device)
+@@ -45,34 +71,68 @@ def infer_signal(
+     }
+     pipeline = P15Stage2Pipeline(
+         P15PipelineConfig(
++            active_checkpoint=active_checkpoint,
+             use_scenario_hints=scenario_hint is not None,
+             crossing_checkpoint=crossing_checkpoint,
++            three_checkpoint=three_checkpoint,
++            variable_checkpoint=variable_checkpoint,
+         ),
+         device=device,
+     )
+-    out, route = pipeline.run(batch, fs, scenario_hints=[scenario_hint] if scenario_hint else None)
++    out, route = pipeline.run(
++        batch,
++        prepared.model_fs,
++        scenario_hints=[scenario_hint] if scenario_hint else None,
++    )
+ 
+     out_dir = Path(output_dir)
+     out_dir.mkdir(parents=True, exist_ok=True)
+-    refined_if = out["refined_if_hz"][0].detach().cpu().numpy()
+-    identity_if = out["identity_stable_if_hz"][0].detach().cpu().numpy()
++    refined_if_model = out["refined_if_hz"][0].detach().cpu().numpy()
++    identity_if_model = out["identity_stable_if_hz"][0].detach().cpu().numpy()
++    refined_if = refined_if_model * prepared.model_to_physical_hz
++    identity_if = identity_if_model * prepared.model_to_physical_hz
+     plot_if_source = "refined_if_hz" if scenario_hint == "crossing" else "identity_stable_if_hz"
+     if_hz = refined_if if plot_if_source == "refined_if_hz" else identity_if
++    if_model_hz = refined_if_model if plot_if_source == "refined_if_hz" else identity_if_model
++    reconstruction = out.get("reconstruction")
++    reconstruction_np = reconstruction[0].detach().cpu().numpy() if reconstruction is not None else None
+     active_pred = int(route["active_pred"][0].detach().cpu())
+     np.save(out_dir / "p15_if_hz.npy", if_hz.astype(np.float32))
+     np.save(out_dir / "p15_active_if_hz.npy", if_hz[:active_pred].astype(np.float32))
++    np.save(out_dir / "p15_model_if_hz.npy", if_model_hz.astype(np.float32))
+     np.save(out_dir / "p15_refined_if_hz.npy", refined_if.astype(np.float32))
+     np.save(out_dir / "p15_identity_stable_if_hz.npy", identity_if.astype(np.float32))
++    np.save(out_dir / "p15_refined_model_if_hz.npy", refined_if_model.astype(np.float32))
++    np.save(out_dir / "p15_identity_stable_model_if_hz.npy", identity_if_model.astype(np.float32))
++    if reconstruction_np is not None:
++        np.save(out_dir / "p15_reconstruction.npy", reconstruction_np.astype(np.float32))
+     plot_path = out_dir / "p15_inference.png"
+-    save_inference_plot(plot_path, signal_np, if_hz, fs, active_count=active_pred, title=f"P2.5 inference ({plot_if_source})")
++    save_inference_plot(
++        plot_path,
++        signal_np,
++        if_hz,
++        prepared.plot_fs,
++        active_count=active_pred,
++        title=f"P2.5 inference ({plot_if_source}, physical Hz)",
++        reconstruction=reconstruction_np,
++        max_frequency_hz=float(prepared.source_fs) / 2.0,
++    )
+     payload = {
+         "input_npy": str(input_npy),
+-        "fs": float(fs),
++        "fs": float(prepared.source_fs),
+         "original_samples": original_samples,
+         "model_samples": int(signal_np.shape[0]),
+         "resampled": original_samples != int(signal_np.shape[0]),
+         "target_samples": int(target_samples) if target_samples is not None else None,
++        "source_duration_s": prepared.source_duration_s,
++        "model_fs": prepared.model_fs,
++        "plot_fs": prepared.plot_fs,
++        "model_to_physical_hz": prepared.model_to_physical_hz,
++        "timebase_mode": prepared.timebase_mode,
+         "crossing_checkpoint": str(crossing_checkpoint) if crossing_checkpoint else None,
++        "active_checkpoint": str(active_checkpoint),
++        "three_checkpoint": str(three_checkpoint) if three_checkpoint else None,
++        "variable_checkpoint": str(variable_checkpoint) if variable_checkpoint else None,
+         "plot_if_source": plot_if_source,
+         "branch": route["branch"][0],
+         "active_pred": active_pred,
+@@ -82,14 +142,60 @@ def infer_signal(
+         "candidate_top2_indices": [int(v) for v in route["candidate_top2_indices"][0].detach().cpu()],
+         "if_path": str(out_dir / "p15_if_hz.npy"),
+         "active_if_path": str(out_dir / "p15_active_if_hz.npy"),
++        "model_if_path": str(out_dir / "p15_model_if_hz.npy"),
+         "refined_if_path": str(out_dir / "p15_refined_if_hz.npy"),
+         "identity_stable_if_path": str(out_dir / "p15_identity_stable_if_hz.npy"),
++        "reconstruction_path": str(out_dir / "p15_reconstruction.npy") if reconstruction_np is not None else None,
++        "input_reconstruction_snr_db": reconstruction_snr_db_np(signal_np, reconstruction_np) if reconstruction_np is not None else None,
+         "plot_path": str(plot_path),
+     }
+     (out_dir / "p15_inference.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
+     return payload
+ 
+ 
++def prepare_signal_with_timebase(
++    signal_np: np.ndarray,
++    source_fs: float,
++    target_samples: int | None = 1024,
++    model_fs: float = 1024.0,
++    timebase_mode: str = "duration_normalized",
++) -> PreparedSignal:
++    signal_np = np.asarray(signal_np, dtype=np.float32)
++    if signal_np.ndim != 1:
++        raise ValueError(f"Expected a 1D signal array, got shape {signal_np.shape}.")
++    if signal_np.size < 2:
++        raise ValueError("Signal must contain at least two samples.")
++    if float(source_fs) <= 0.0 or float(model_fs) <= 0.0:
++        raise ValueError("source_fs and model_fs must be positive.")
++    if timebase_mode not in {"duration_normalized", "legacy"}:
++        raise ValueError(f"Unknown timebase_mode: {timebase_mode}")
++
++    source_samples = int(signal_np.shape[0])
++    source_duration_s = source_samples / float(source_fs)
++    values = prepare_signal(signal_np, target_samples=target_samples)
++    model_samples = int(values.shape[0])
++    if timebase_mode == "legacy":
++        route_fs = float(source_fs)
++        plot_fs = float(source_fs)
++        model_to_physical_hz = 1.0
++    else:
++        route_fs = float(model_fs)
++        model_duration_s = model_samples / float(model_fs)
++        plot_fs = model_samples / source_duration_s
++        model_to_physical_hz = model_duration_s / source_duration_s
++    return PreparedSignal(
++        values=values,
++        source_fs=float(source_fs),
++        source_samples=source_samples,
++        source_duration_s=float(source_duration_s),
++        model_fs=route_fs,
++        model_samples=model_samples,
++        plot_fs=float(plot_fs),
++        model_to_physical_hz=float(model_to_physical_hz),
++        timebase_mode=timebase_mode,
++    )
++
++
+ def prepare_signal(signal_np: np.ndarray, target_samples: int | None = 1024) -> np.ndarray:
+     signal_np = np.asarray(signal_np, dtype=np.float32)
+     if target_samples is not None and int(target_samples) > 0 and signal_np.shape[0] != int(target_samples):
+@@ -105,11 +211,18 @@ def save_inference_plot(
+     if_hz: np.ndarray,
+     fs: float,
+     active_count: int,
+-    title: str = "P2.5 pipeline inference",
++    title: str = "瞬时频率推理结果",
++    reconstruction: np.ndarray | None = None,
++    max_frequency_hz: float | None = None,
+ ) -> None:
+     spec, freq, frame_times = spectrogram_for_plot(signal, fs)
+     t = np.arange(signal.shape[-1]) / fs
+-    fig, ax = plt.subplots(figsize=(7.4, 4.4), constrained_layout=True)
++    if reconstruction is None:
++        fig, ax = plt.subplots(figsize=(7.4, 4.4), constrained_layout=True)
++        axes = np.asarray([ax])
++    else:
++        fig, axes = plt.subplots(2, 1, figsize=(8.0, 6.7), constrained_layout=True)
++        ax = axes[0]
+     ax.imshow(
+         spec,
+         origin="lower",
+@@ -119,12 +232,23 @@ def save_inference_plot(
+         alpha=0.86,
+     )
+     for idx, curve in enumerate(if_hz[:active_count]):
+-        ax.plot(t, curve, linewidth=1.45, linestyle="--", label=f"P1.5 IF {idx + 1}")
+-    ax.set_xlabel("Time (s)")
+-    ax.set_ylabel("Frequency (Hz)")
++        ax.plot(t, curve, linewidth=1.45, linestyle="--", label=f"瞬时频率 {idx + 1}")
++    ax.set_xlabel("时间（s）")
++    ax.set_ylabel("频率（Hz）")
+     ax.set_title(title)
++    if max_frequency_hz is not None:
++        ax.set_ylim(float(freq[0]), min(float(freq[-1]), float(max_frequency_hz)))
+     ax.grid(alpha=0.16, linewidth=0.6)
+     ax.legend(loc="upper right", fontsize=8)
++    if reconstruction is not None:
++        axes[1].plot(t, signal, color="#64748b", linewidth=0.80, alpha=0.70, label="实测输入")
++        axes[1].plot(t, reconstruction, color="#ffcc33", linewidth=0.95, linestyle="--", label="ICCD 重构")
++        axes[1].plot(t, signal - reconstruction, color="#ef4444", linewidth=0.65, alpha=0.60, label="重构残差")
++        axes[1].set_xlabel("时间（s）")
++        axes[1].set_ylabel("幅值")
++        axes[1].set_title(f"时域重构｜输入重构 SNR = {reconstruction_snr_db_np(signal, reconstruction):.2f} dB")
++        axes[1].grid(alpha=0.18, linewidth=0.6)
++        axes[1].legend(loc="upper right", fontsize=8)
+     fig.savefig(path, dpi=165)
+     plt.close(fig)
+ 
+@@ -143,6 +267,14 @@ def spectrogram_for_plot(signal: np.ndarray, fs: float):
+     return mag.numpy(), freq.numpy(), frame_times.numpy()
+ 
+ 
++def reconstruction_snr_db_np(reference: np.ndarray, estimate: np.ndarray) -> float:
++    reference = np.asarray(reference, dtype=np.float32)
++    estimate = np.asarray(estimate, dtype=np.float32)
++    signal_power = float(np.mean(reference**2) + 1.0e-9)
++    noise_power = float(np.mean((reference - estimate) ** 2) + 1.0e-9)
++    return float(10.0 * np.log10(signal_power / noise_power))
++
++
+ def main() -> None:
+     parser = argparse.ArgumentParser()
+     parser.add_argument("--input-npy", required=True)
+@@ -151,7 +283,12 @@ def main() -> None:
+     parser.add_argument("--device", default="auto")
+     parser.add_argument("--scenario-hint", default=None)
+     parser.add_argument("--crossing-checkpoint", default="stage2_iccd/runs/crossing_first_candidate_p25/latest.pt")
++    parser.add_argument("--active-checkpoint", default="stage2_iccd/runs/active_count_simple_near_parallel/latest.pt")
++    parser.add_argument("--three-checkpoint", default=None)
++    parser.add_argument("--variable-checkpoint", default=None)
+     parser.add_argument("--target-samples", type=int, default=1024)
++    parser.add_argument("--model-fs", type=float, default=1024.0)
++    parser.add_argument("--timebase-mode", choices=["duration_normalized", "legacy"], default="duration_normalized")
+     args = parser.parse_args()
+     result = infer_signal(
+         input_npy=args.input_npy,
+@@ -161,6 +298,11 @@ def main() -> None:
+         scenario_hint=args.scenario_hint,
+         crossing_checkpoint=args.crossing_checkpoint,
+         target_samples=args.target_samples,
++        model_fs=args.model_fs,
++        timebase_mode=args.timebase_mode,
++        active_checkpoint=args.active_checkpoint,
++        three_checkpoint=args.three_checkpoint,
++        variable_checkpoint=args.variable_checkpoint,
+     )
+     print(json.dumps(result, indent=2))
+ 
+diff --git a/stage2_iccd/src/stage2_iccd/losses.py b/stage2_iccd/src/stage2_iccd/losses.py
+index 9fb0772..d5cad7b 100644
+--- a/stage2_iccd/src/stage2_iccd/losses.py
++++ b/stage2_iccd/src/stage2_iccd/losses.py
+@@ -146,6 +146,10 @@ def candidate_entropy(weights: torch.Tensor) -> torch.Tensor:
+ 
+ def _min_perm(cost: torch.Tensor) -> torch.Tensor:
+     bsz, q, _ = cost.shape
++    if q > 4:
++        columns = optimal_assignment_columns(cost)
++        matched = cost.gather(2, columns.unsqueeze(-1)).squeeze(-1)
++        return matched.sum(dim=1).mean() / q
+     perms = list(itertools.permutations(range(q)))
+     rows = torch.arange(q, device=cost.device)
+     values = [cost[:, rows, torch.tensor(perm, device=cost.device)].sum(dim=1) for perm in perms]
+@@ -159,6 +163,24 @@ def _min_active_perm(
+     inactive_match_weight: float = 1.0,
+ ) -> tuple[torch.Tensor, torch.Tensor]:
+     bsz, q, _ = cost.shape
++    if q > 4:
++        active_denom = active_mask.sum(dim=1).clamp_min(1.0)
++        inactive_mask = 1.0 - active_mask
++        inactive_denom = inactive_mask.sum(dim=1).clamp_min(1.0)
++        assignment_cost = (
++            cost * active_mask[:, None, :] / active_denom[:, None, None]
++            + float(inactive_match_weight)
++            * pred_energy[:, :, None]
++            * inactive_mask[:, None, :]
++            / inactive_denom[:, None, None]
++        )
++        columns = optimal_assignment_columns(assignment_cost)
++        matched = cost.gather(2, columns.unsqueeze(-1)).squeeze(-1)
++        matched_active = active_mask.gather(1, columns)
++        active_loss = (matched * matched_active).sum(dim=1) / matched_active.sum(dim=1).clamp_min(1.0)
++        matched_inactive = 1.0 - matched_active
++        inactive_loss = (pred_energy * matched_inactive).sum(dim=1) / matched_inactive.sum(dim=1).clamp_min(1.0)
++        return active_loss.mean(), inactive_loss.mean()
+     perms = list(itertools.permutations(range(q)))
+     rows = torch.arange(q, device=cost.device)
+     active_terms = []
+@@ -178,3 +200,25 @@ def _min_active_perm(
+     best = total.argmin(dim=1)
+     batch_idx = torch.arange(bsz, device=cost.device)
+     return active_stack[batch_idx, best].mean(), inactive_stack[batch_idx, best].mean()
++
++
++def optimal_assignment_columns(cost: torch.Tensor) -> torch.Tensor:
++    """Return the minimum-cost target column for each predicted row.
++
++    The discrete assignment is intentionally computed outside autograd. The
++    selected tensor values remain differentiable, while six-component training
++    avoids enumerating all 720 permutations for every loss term.
++    """
++
++    if cost.ndim != 3 or cost.shape[1] != cost.shape[2]:
++        raise ValueError(f"Expected a square [B,Q,Q] cost tensor, got {tuple(cost.shape)}")
++    try:
++        from scipy.optimize import linear_sum_assignment
++    except ImportError as exc:
++        raise RuntimeError("scipy is required for optimal matching with more than four components") from exc
++    rows = []
++    for sample in cost.detach().float().cpu().numpy():
++        row_indices, column_indices = linear_sum_assignment(sample)
++        ordered = column_indices[row_indices.argsort()]
++        rows.append(torch.as_tensor(ordered, dtype=torch.long, device=cost.device))
++    return torch.stack(rows, dim=0)
+diff --git a/stage2_iccd/src/stage2_iccd/model.py b/stage2_iccd/src/stage2_iccd/model.py
+index e165dfd..c1a2aca 100644
+--- a/stage2_iccd/src/stage2_iccd/model.py
++++ b/stage2_iccd/src/stage2_iccd/model.py
+@@ -63,14 +63,20 @@ class CandidateMixer(nn.Module):
+         fusion: str = "residual",
+         feature_dim: int = 8,
+         hidden: int = 24,
++        num_components: int | None = None,
+     ):
+         super().__init__()
+         if num_candidates < 1:
+             raise ValueError("num_candidates must be at least 1.")
+         self.fusion = str(fusion)
+-        if self.fusion not in {"first", "bias", "residual", "feature_attention"}:
++        if self.fusion not in {"first", "bias", "residual", "feature_attention", "component_bias", "component_residual"}:
+             raise ValueError(f"Unknown candidate fusion mode: {self.fusion}")
+         self.bias = nn.Parameter(torch.zeros(num_candidates))
++        self.component_bias = (
++            nn.Parameter(torch.zeros(int(num_components), num_candidates))
++            if self.fusion in {"component_bias", "component_residual"} and num_components is not None
++            else None
++        )
+         self.raw_temperature = nn.Parameter(_inverse_softplus(torch.tensor(max(temperature - temperature_min, 1.0e-6))))
+         self.temperature_min = float(temperature_min)
+         self.feature_dim = max(1, int(feature_dim))
+@@ -99,6 +105,24 @@ class CandidateMixer(nn.Module):
+             raise ValueError(f"Expected candidates [B, C, Q, N], got {tuple(candidate_if_hz.shape)}")
+         num_candidates = candidate_if_hz.shape[1]
+         bias = self.bias[:num_candidates]
++        if self.fusion in {"component_bias", "component_residual"}:
++            if self.component_bias is None or self.component_bias.shape[0] < candidate_if_hz.shape[2]:
++                raise ValueError("component_residual fusion requires a component bias for every output slot")
++            if self.fusion == "component_bias" or signal is None or iccd is None:
++                residual_score = candidate_if_hz.new_zeros((candidate_if_hz.shape[0], num_candidates))
++            else:
++                residual_score = self._residual_scores(candidate_if_hz, signal, iccd)
++            component_logits = (
++                self.component_bias[: candidate_if_hz.shape[2], :num_candidates].view(1, candidate_if_hz.shape[2], num_candidates)
++                - residual_score[:, None, :] / self.temperature.clamp_min(self.temperature_min)
++            )
++            component_weights = torch.softmax(component_logits, dim=-1)
++            mixed = (
++                candidate_if_hz.permute(0, 2, 1, 3)
++                * component_weights.unsqueeze(-1)
++            ).sum(dim=2)
++            weights = component_weights.mean(dim=1)
++            return mixed, weights
+         if self.fusion == "first":
+             weights = candidate_if_hz.new_zeros((candidate_if_hz.shape[0], num_candidates))
+             weights[:, 0] = 1.0
+@@ -244,6 +268,7 @@ class Stage2ICCDModel(nn.Module):
+             fusion=model_cfg.candidate_fusion,
+             feature_dim=model_cfg.candidate_feature_dim,
+             hidden=model_cfg.candidate_hidden,
++            num_components=num_components,
+         )
+         self.refine_head = IFRefinementHead(
+             num_components=num_components,
+diff --git a/stage2_iccd/src/stage2_iccd/p3_real_signal_pipeline.py b/stage2_iccd/src/stage2_iccd/p3_real_signal_pipeline.py
+index a9efbf9..9d97480 100644
+--- a/stage2_iccd/src/stage2_iccd/p3_real_signal_pipeline.py
++++ b/stage2_iccd/src/stage2_iccd/p3_real_signal_pipeline.py
+@@ -70,6 +70,10 @@ def run_p3_entry(
+                 "resampled": result["resampled"],
+                 "original_samples": result["original_samples"],
+                 "model_samples": result["model_samples"],
++                "source_duration_s": result["source_duration_s"],
++                "model_fs": result["model_fs"],
++                "model_to_physical_hz": result["model_to_physical_hz"],
++                "timebase_mode": result["timebase_mode"],
+             }
+         )
+ 
+diff --git a/stage2_iccd/src/stage2_iccd/pipeline.py b/stage2_iccd/src/stage2_iccd/pipeline.py
+index da71c35..41dc9a6 100644
+--- a/stage2_iccd/src/stage2_iccd/pipeline.py
++++ b/stage2_iccd/src/stage2_iccd/pipeline.py
+@@ -31,14 +31,20 @@ DIFFICULT_SCENARIOS = {"crossing", "sinusoidal_fm", "tangent_or_overlap"}
+ @dataclass
+ class P15PipelineConfig:
+     active_checkpoint: str = "stage2_iccd/runs/active_count_simple_near_parallel/latest.pt"
++    middle_active_checkpoint: str | None = None
++    middle_endpoint_confidence_threshold: float = 0.0
++    middle_min_primary_confidence: float = 0.25
+     single_checkpoint: str = "stage2_iccd/runs/simple_single_component/latest.pt"
+     multi_checkpoint: str = "stage2_iccd/runs/simple_multicomponent_long/latest.pt"
+     local_jump_checkpoint: str = "stage2_iccd/runs/local_jump_segmented_p1/latest.pt"
+     all_expert_checkpoint: str = "stage2_iccd/runs/all_multiexpert_ohem_p1/latest.pt"
+     crossing_checkpoint: str | None = None
++    three_checkpoint: str | None = None
++    variable_checkpoint: str | None = None
+     low_confidence_all_expert_threshold: float = 0.58
+     near_parallel_second_peak_rate: float = 0.18
+     near_parallel_second_peak_ratio: float = 0.32
++    variable_min_confidence: float = 0.18
+     use_scenario_hints: bool = True
+ 
+ 
+@@ -80,7 +86,11 @@ class Stage2Branch:
+             batch["if_hz"].shape[-1],
+             self.refinement_extra_cfg,
+         )
+-        return self.model(batch["signal"], candidate_if, refinement_extra=refinement_extra)
++        out = self.model(batch["signal"], candidate_if, refinement_extra=refinement_extra)
++        requested = batch.get("requested_active_count")
++        if isinstance(requested, torch.Tensor) and self.sim_cfg.num_components > 3:
++            out = select_active_component_slots(out, requested)
++        return out
+ 
+ 
+ class P15Stage2Pipeline:
+@@ -93,7 +103,16 @@ class P15Stage2Pipeline:
+         self.active_cfg = active_ckpt["config"]
+         self.stft_cfg = stft_config_from_dict(self.active_cfg["stft"])
+         active_model_cfg = active_count_config_from_dict(active_ckpt.get("model_cfg", self.active_cfg.get("active_count")))
+-        self.active_names = tuple(active_ckpt.get("active_count_names", active_count_names(active_model_cfg.num_classes)))
++        self.active_include_reject = active_model_cfg.include_reject_class
++        self.active_names = tuple(
++            active_ckpt.get(
++                "active_count_names",
++                active_count_names(
++                    active_model_cfg.num_classes,
++                    include_reject_class=active_model_cfg.include_reject_class,
++                ),
++            )
++        )
+         self.active_model = ActiveCountClassifier(
+             feature_channels(self.stft_cfg),
+             active_model_cfg,
+@@ -101,6 +120,34 @@ class P15Stage2Pipeline:
+         ).to(self.device)
+         self.active_model.load_state_dict(active_ckpt["model"])
+         self.active_model.eval()
++        self.middle_active_model = None
++        if self.cfg.middle_active_checkpoint:
++            middle_ckpt = torch.load(
++                self.cfg.middle_active_checkpoint,
++                map_location=self.device,
++                weights_only=False,
++            )
++            middle_model_cfg = active_count_config_from_dict(
++                middle_ckpt.get("model_cfg", middle_ckpt["config"].get("active_count"))
++            )
++            middle_names = tuple(
++                middle_ckpt.get(
++                    "active_count_names",
++                    active_count_names(
++                        middle_model_cfg.num_classes,
++                        include_reject_class=middle_model_cfg.include_reject_class,
++                    ),
++                )
++            )
++            if middle_names != self.active_names:
++                raise ValueError("Primary and middle active-count class names do not match.")
++            self.middle_active_model = ActiveCountClassifier(
++                feature_channels(self.stft_cfg),
++                middle_model_cfg,
++                num_classes=len(self.active_names),
++            ).to(self.device)
++            self.middle_active_model.load_state_dict(middle_ckpt["model"])
++            self.middle_active_model.eval()
+         self.branches = {
+             "single": Stage2Branch("single", self.cfg.single_checkpoint, self.device),
+             "multi": Stage2Branch("multi", self.cfg.multi_checkpoint, self.device),
+@@ -109,6 +156,10 @@ class P15Stage2Pipeline:
+         }
+         if self.cfg.crossing_checkpoint:
+             self.branches["crossing"] = Stage2Branch("crossing", self.cfg.crossing_checkpoint, self.device)
++        if self.cfg.three_checkpoint:
++            self.branches["three"] = Stage2Branch("three", self.cfg.three_checkpoint, self.device)
++        if self.cfg.variable_checkpoint:
++            self.branches["variable"] = Stage2Branch("variable", self.cfg.variable_checkpoint, self.device)
+ 
+     @torch.no_grad()
+     def run(
+@@ -119,9 +170,11 @@ class P15Stage2Pipeline:
+     ) -> tuple[dict[str, torch.Tensor], dict[str, Any]]:
+         route = self.route(batch["signal"], fs, scenario_hints=scenario_hints)
+         outputs: dict[int, dict[str, torch.Tensor]] = {}
++        routed_batch = dict(batch)
++        routed_batch["requested_active_count"] = route["active_pred"]
+         for branch_name in sorted(set(route["branch"])):
+             mask = torch.tensor([name == branch_name for name in route["branch"]], device=self.device, dtype=torch.bool)
+-            sub_batch = slice_batch(batch, mask)
++            sub_batch = slice_batch(routed_batch, mask)
+             sub_out = self.branches[branch_name].run(sub_batch)
+             keep = torch.where(mask)[0].detach().cpu().tolist()
+             for local_idx, original_idx in enumerate(keep):
+@@ -133,6 +186,14 @@ class P15Stage2Pipeline:
+         )
+         if "refined_if_hz" in merged:
+             merged["identity_stable_if_hz"] = identity_stable_if(merged["refined_if_hz"])
++        rejected = route["active_pred"] == 0
++        if bool(rejected.any()):
++            for key in ("components", "reconstruction"):
++                value = merged.get(key)
++                if isinstance(value, torch.Tensor) and value.shape[:1] == rejected.shape:
++                    value = value.clone()
++                    value[rejected] = 0.0
++                    merged[key] = value
+         return merged, route
+ 
+     @torch.no_grad()
+@@ -143,9 +204,44 @@ class P15Stage2Pipeline:
+         scenario_hints: Sequence[str] | None = None,
+     ) -> dict[str, Any]:
+         feats, _ = log_spectrogram(signal, self.stft_cfg, fs)
+-        logits = self.active_model(feats)
++        primary_logits = self.active_model(feats)
++        logits = primary_logits
++        middle_used = torch.zeros(signal.shape[0], device=signal.device, dtype=torch.bool)
++        if self.middle_active_model is not None:
++            middle_logits = self.middle_active_model(feats)
++            primary_probs = torch.softmax(primary_logits, dim=1)
++            primary_confidence, primary_class = primary_probs.max(dim=1)
++            primary_count = torch.tensor(
++                [
++                    _active_name_to_count(self.active_names[int(index)])
++                    for index in primary_class.detach().cpu().tolist()
++                ],
++                device=signal.device,
++                dtype=torch.long,
++            )
++            middle_used = (
++                (primary_count >= 2)
++                & (primary_count <= 5)
++                & (
++                    primary_confidence
++                    >= float(self.cfg.middle_min_primary_confidence)
++                )
++            )
++            middle_used = middle_used | (
++                ((primary_count == 1) | (primary_count == 6))
++                & (
++                    primary_confidence
++                    < float(self.cfg.middle_endpoint_confidence_threshold)
++                )
++            )
++            logits = torch.where(middle_used[:, None], middle_logits, primary_logits)
+         probs = torch.softmax(logits, dim=1)
+-        pred = probs.argmax(dim=1)
++        pred_class = probs.argmax(dim=1)
++        active_pred = torch.tensor(
++            [_active_name_to_count(self.active_names[int(index)]) for index in pred_class.detach().cpu().tolist()],
++            device=signal.device,
++            dtype=torch.long,
++        )
+         confidence = probs.max(dim=1).values
+         peak_features = compute_peak_count_features(feats, 8)
+         second_peak_rate = peak_features[:, 0]
+@@ -155,10 +251,23 @@ class P15Stage2Pipeline:
+             raise ValueError("scenario_hints must have one item per sample.")
+         branches: list[str] = []
+         for idx, hint in enumerate(hints):
+-            branch = "single" if int(pred[idx]) == 0 else "multi"
++            active_count = int(active_pred[idx])
++            if active_count <= 0:
++                branches.append("single")
++                continue
++            if active_count <= 1:
++                branch = "single"
++            elif active_count == 2:
++                branch = "multi"
++            elif active_count == 3 and "three" in self.branches:
++                branch = "three"
++            elif active_count >= 4 and "variable" in self.branches:
++                branch = "variable"
++            else:
++                branch = "all_expert"
+             near_parallel_has_two_ridges = (
+                 hint == "near_parallel"
+-                and int(pred[idx]) > 0
++                and active_count > 1
+                 and float(second_peak_rate[idx]) >= self.cfg.near_parallel_second_peak_rate
+                 and float(second_peak_ratio[idx]) >= self.cfg.near_parallel_second_peak_ratio
+             )
+@@ -170,19 +279,37 @@ class P15Stage2Pipeline:
+                 branch = "all_expert"
+             elif self.cfg.use_scenario_hints and near_parallel_has_two_ridges:
+                 branch = "multi"
+-            elif int(pred[idx]) > 0 and float(confidence[idx]) < self.cfg.low_confidence_all_expert_threshold:
++            elif (
++                active_count > 0
++                and float(confidence[idx]) < self.cfg.low_confidence_all_expert_threshold
++                and not (
++                    branch == "variable"
++                    and float(confidence[idx]) >= self.cfg.variable_min_confidence
++                )
++            ):
+                 branch = "all_expert"
+             branches.append(branch)
+         return {
+             "branch": branches,
+-            "active_pred": pred + 1,
++            "active_pred": active_pred,
++            "active_class_index": pred_class,
++            "active_rejected": active_pred == 0,
+             "active_confidence": confidence,
+             "active_probs": probs,
++            "middle_active_used": middle_used,
+             "second_peak_rate": second_peak_rate,
+             "second_peak_ratio": second_peak_ratio,
+         }
+ 
+ 
++def _active_name_to_count(name: str) -> int:
++    if str(name) == "reject":
++        return 0
++    if str(name).startswith("active_"):
++        return int(str(name).split("_", 1)[1])
++    raise ValueError(f"Unsupported active-count class name: {name}")
++
++
+ def slice_batch(batch: dict[str, Any], mask: torch.Tensor) -> dict[str, Any]:
+     out: dict[str, Any] = {}
+     for key, value in batch.items():
+@@ -247,6 +374,24 @@ def topk_candidate_weights(weights: torch.Tensor | None, k: int = 2) -> tuple[to
+ def identity_stable_if(if_hz: torch.Tensor) -> torch.Tensor:
+     if if_hz.ndim != 3 or if_hz.shape[1] < 2:
+         return if_hz
++    if if_hz.shape[1] >= 4:
++        from scipy.optimize import linear_sum_assignment
++
++        stable = if_hz.clone()
++        for bidx in range(if_hz.shape[0]):
++            previous = stable[bidx, :, 0]
++            velocity = torch.zeros_like(previous)
++            for tidx in range(1, if_hz.shape[-1]):
++                current = if_hz[bidx, :, tidx]
++                predicted = previous + velocity
++                cost = (predicted[:, None] - current[None, :]).abs()
++                row_idx, column_idx = linear_sum_assignment(cost.detach().cpu().numpy())
++                reordered = current[torch.as_tensor(column_idx, device=current.device)]
++                stable[bidx, torch.as_tensor(row_idx, device=current.device), tidx] = reordered
++                new_velocity = reordered - previous
++                velocity = 0.7 * velocity + 0.3 * new_velocity
++                previous = reordered
++        return stable
+     stable = if_hz.clone()
+     for bidx in range(if_hz.shape[0]):
+         prev = stable[bidx, :, 0]
+@@ -262,6 +407,44 @@ def identity_stable_if(if_hz: torch.Tensor) -> torch.Tensor:
+     return stable
+ 
+ 
++def select_active_component_slots(
++    out: dict[str, torch.Tensor],
++    requested_active_count: torch.Tensor,
++) -> dict[str, torch.Tensor]:
++    """Move the strongest requested components to the leading slots.
++
++    A six-slot ICCD solve is kept internally, but inference reconstruction only
++    sums the requested number of energetic components. This gives variable-K
++    behavior without changing tensor shapes or destabilizing legacy branches.
++    """
++
++    components = out.get("components")
++    if components is None or components.ndim != 3:
++        return out
++    bsz, num_components, _ = components.shape
++    requested = requested_active_count.to(device=components.device).round().long().clamp(1, num_components)
++    energy = components.pow(2).mean(dim=-1)
++    order = energy.argsort(dim=1, descending=True)
++    result = dict(out)
++    component_keys = ("components", "if_hz", "initial_if_hz", "delta_if_hz", "refined_if_hz")
++    for key in component_keys:
++        value = out.get(key)
++        if not isinstance(value, torch.Tensor) or value.ndim < 2 or value.shape[:2] != (bsz, num_components):
++            continue
++        gather_shape = [bsz, num_components] + [1] * (value.ndim - 2)
++        gather_index = order.view(*gather_shape).expand_as(value)
++        result[key] = value.gather(1, gather_index)
++    selected_components = result["components"].clone()
++    slot_index = torch.arange(num_components, device=components.device).view(1, -1)
++    active_slot_mask = slot_index < requested.view(-1, 1)
++    selected_components = selected_components * active_slot_mask.unsqueeze(-1).to(selected_components.dtype)
++    result["components"] = selected_components
++    result["reconstruction"] = selected_components.sum(dim=1)
++    result["active_slot_mask"] = active_slot_mask.to(selected_components.dtype)
++    result["component_energy"] = energy.gather(1, order)
++    return result
++
++
+ def _select_sample(value: torch.Tensor, index: int) -> torch.Tensor:
+     if value.ndim == 0:
+         return value
+diff --git a/stage2_iccd/src/stage2_iccd/train_active_count.py b/stage2_iccd/src/stage2_iccd/train_active_count.py
+index 662db16..4986938 100644
+--- a/stage2_iccd/src/stage2_iccd/train_active_count.py
++++ b/stage2_iccd/src/stage2_iccd/train_active_count.py
+@@ -43,7 +43,10 @@ def train_from_config(cfg: dict[str, Any]) -> dict[str, Any]:
+     sim_cfg = sim_config_from_dict(cfg["data"])
+     stft_cfg = stft_config_from_dict(cfg["stft"])
+     model_cfg = active_count_config_from_dict(cfg.get("active_count"))
+-    names = active_count_names(model_cfg.num_classes)
++    names = active_count_names(
++        model_cfg.num_classes,
++        include_reject_class=model_cfg.include_reject_class,
++    )
+     train_cfg = cfg["train"]
+ 
+     simulator = ChirpSimulator(sim_cfg, seed=seed)
+@@ -53,6 +56,11 @@ def train_from_config(cfg: dict[str, Any]) -> dict[str, Any]:
+         lr=float(train_cfg.get("lr", 4.0e-4)),
+         weight_decay=float(train_cfg.get("weight_decay", 1.0e-5)),
+     )
++    init_from = train_cfg.get("init_from")
++    if init_from:
++        init_ckpt = torch.load(init_from, map_location=device, weights_only=False)
++        loaded, skipped = load_compatible_state(model, init_ckpt["model"])
++        print(f"Initialized {loaded} tensors from {init_from}; skipped {skipped} incompatible tensors.")
+ 
+     start_step = 0
+     resume_path = train_cfg.get("resume")
+@@ -78,11 +86,49 @@ def train_from_config(cfg: dict[str, Any]) -> dict[str, Any]:
+         step = start_step + local_step
+         model.train()
+         batch = simulator.generate_batch(batch_size, device=device)
++        ood_mask = inject_ood_samples(
++            batch,
++            probability=float(train_cfg.get("ood_probability", 0.0)),
++            simulator=simulator,
++        )
+         feats, _ = log_spectrogram(batch["signal"], stft_cfg, sim_cfg.fs)
+-        labels = active_count_labels(batch["active_mask"], num_classes=len(names))
++        labels = active_count_labels(
++            batch["active_mask"],
++            num_classes=len(names),
++            include_reject_class=model_cfg.include_reject_class,
++        )
+ 
+         logits = model(feats)
+-        loss = F.cross_entropy(logits, labels, weight=class_weights)
++        loss_ce = focal_cross_entropy(
++            logits,
++            labels,
++            weight=class_weights,
++            gamma=float(train_cfg.get("focal_gamma", 0.0)),
++            label_smoothing=float(train_cfg.get("label_smoothing", 0.0)),
++        )
++        count_axis = torch.arange(
++            0 if model_cfg.include_reject_class else 1,
++            logits.shape[1] if model_cfg.include_reject_class else logits.shape[1] + 1,
++            device=device,
++            dtype=logits.dtype,
++        )
++        expected_count = (torch.softmax(logits, dim=1) * count_axis.view(1, -1)).sum(dim=1)
++        target_count = labels.to(logits.dtype) + (0.0 if model_cfg.include_reject_class else 1.0)
++        ordinal_loss = F.smooth_l1_loss(expected_count, target_count)
++        cdf_loss = ordinal_cdf_loss(logits, labels)
++        neighbor_margin_loss = middle_neighbor_margin_loss(
++            logits,
++            labels,
++            include_reject_class=model_cfg.include_reject_class,
++            margin=float(train_cfg.get("middle_neighbor_margin", 0.35)),
++        )
++        loss = (
++            loss_ce
++            + float(train_cfg.get("ordinal_weight", 0.0)) * ordinal_loss
++            + float(train_cfg.get("cdf_weight", 0.0)) * cdf_loss
++            + float(train_cfg.get("middle_neighbor_margin_weight", 0.0))
++            * neighbor_margin_loss
++        )
+ 
+         optimizer.zero_grad(set_to_none=True)
+         loss.backward()
+@@ -91,12 +137,33 @@ def train_from_config(cfg: dict[str, Any]) -> dict[str, Any]:
+         optimizer.step()
+ 
+         metrics = active_count_metrics(logits.detach(), labels, names=names)
+-        metrics.update({"step": step, "loss": float(loss.detach().cpu())})
++        metrics.update(
++            {
++                "step": step,
++                "loss": float(loss.detach().cpu()),
++                "cross_entropy": float(loss_ce.detach().cpu()),
++                "ordinal_loss": float(ordinal_loss.detach().cpu()),
++                "cdf_loss": float(cdf_loss.detach().cpu()),
++                "middle_neighbor_margin_loss": float(neighbor_margin_loss.detach().cpu()),
++                "ood_fraction": float(ood_mask.float().mean().detach().cpu()),
++            }
++        )
+         history.append(metrics)
+         pbar.set_postfix(loss=f"{metrics['loss']:.4f}", acc=f"{metrics['accuracy']:.3f}", conf=f"{metrics['confidence']:.3f}")
+ 
+         if step % print_every == 0:
+-            val = evaluate(model, simulator, stft_cfg, sim_cfg.fs, batch_size, int(train_cfg.get("val_batches", 8)), device, names)
++            val = evaluate(
++                model,
++                simulator,
++                stft_cfg,
++                sim_cfg.fs,
++                batch_size,
++                int(train_cfg.get("val_batches", 8)),
++                device,
++                names,
++                include_reject_class=model_cfg.include_reject_class,
++                ood_probability=float(train_cfg.get("val_ood_probability", train_cfg.get("ood_probability", 0.0))),
++            )
+             metrics.update({f"val_{key}": value for key, value in val.items()})
+             with (run_dir / "history.jsonl").open("a", encoding="utf-8") as f:
+                 f.write(json.dumps(metrics) + "\n")
+@@ -118,14 +185,21 @@ def evaluate(
+     num_batches: int,
+     device: torch.device,
+     names: tuple[str, ...],
++    include_reject_class: bool = False,
++    ood_probability: float = 0.0,
+ ) -> dict[str, float]:
+     model.eval()
+     losses = []
+     rows = []
+     for _ in range(num_batches):
+         batch = simulator.generate_batch(batch_size, device=device)
++        inject_ood_samples(batch, probability=ood_probability, simulator=simulator)
+         feats, _ = log_spectrogram(batch["signal"], stft_cfg, fs)
+-        labels = active_count_labels(batch["active_mask"], num_classes=len(names))
++        labels = active_count_labels(
++            batch["active_mask"],
++            num_classes=len(names),
++            include_reject_class=include_reject_class,
++        )
+         logits = model(feats)
+         losses.append(F.cross_entropy(logits, labels).detach())
+         rows.append(active_count_metrics(logits, labels, names=names))
+@@ -152,12 +226,144 @@ def _class_weights(train_cfg: dict[str, Any], device: torch.device) -> torch.Ten
+     raw = train_cfg.get("class_weights")
+     if not raw:
+         return None
+-    num_classes = len(raw) if all(str(key).startswith("active_") for key in raw) else int(train_cfg.get("num_classes", 2))
+-    names = active_count_names(num_classes)
++    include_reject = "reject" in raw
++    num_classes = len(raw) if all(str(key).startswith("active_") or str(key) == "reject" for key in raw) else int(train_cfg.get("num_classes", 2))
++    names = active_count_names(num_classes, include_reject_class=include_reject)
+     values = [float(raw.get(name, 1.0)) for name in names]
+     return torch.tensor(values, dtype=torch.float32, device=device)
+ 
+ 
++def focal_cross_entropy(
++    logits: torch.Tensor,
++    labels: torch.Tensor,
++    weight: torch.Tensor | None = None,
++    gamma: float = 0.0,
++    label_smoothing: float = 0.0,
++) -> torch.Tensor:
++    ce = F.cross_entropy(
++        logits,
++        labels,
++        weight=weight,
++        reduction="none",
++        label_smoothing=float(label_smoothing),
++    )
++    if gamma <= 0.0:
++        return ce.mean()
++    pt = torch.softmax(logits, dim=1).gather(1, labels[:, None]).squeeze(1)
++    return (((1.0 - pt).clamp_min(0.0) ** float(gamma)) * ce).mean()
++
++
++def ordinal_cdf_loss(logits: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
++    """Earth-mover-style loss that penalizes distant count errors more strongly."""
++
++    probabilities = torch.softmax(logits, dim=1)
++    target = F.one_hot(labels, num_classes=logits.shape[1]).to(probabilities.dtype)
++    return (probabilities.cumsum(dim=1) - target.cumsum(dim=1)).pow(2).mean()
++
++
++def middle_neighbor_margin_loss(
++    logits: torch.Tensor,
++    labels: torch.Tensor,
++    include_reject_class: bool,
++    margin: float,
++) -> torch.Tensor:
++    """Sharpen K=2–5 against their immediately adjacent classes."""
++
++    count = labels if include_reject_class else labels + 1
++    middle = (count >= 2) & (count <= 5)
++    if not bool(middle.any()):
++        return logits.new_tensor(0.0)
++    selected_logits = logits[middle]
++    selected_labels = labels[middle]
++    true_logits = selected_logits.gather(1, selected_labels[:, None]).squeeze(1)
++    losses = []
++    for delta in (-1, 1):
++        neighbor = selected_labels + delta
++        valid = (neighbor >= 0) & (neighbor < logits.shape[1])
++        if bool(valid.any()):
++            neighbor_logits = selected_logits[valid].gather(
++                1,
++                neighbor[valid, None],
++            ).squeeze(1)
++            losses.append(F.relu(float(margin) - true_logits[valid] + neighbor_logits))
++    if not losses:
++        return logits.new_tensor(0.0)
++    return torch.cat(losses).mean()
++
++
++def inject_ood_samples(
++    batch: dict[str, Any],
++    probability: float,
++    simulator: ChirpSimulator,
++) -> torch.Tensor:
++    signal = batch["signal"]
++    mask = torch.rand(signal.shape[0], device=signal.device) < float(probability)
++    if not bool(mask.any()):
++        return mask
++    n_samples = signal.shape[-1]
++    u = torch.linspace(0.0, 1.0, n_samples, device=signal.device)
++    for index in torch.where(mask)[0].tolist():
++        kind = int(torch.randint(0, 5, (), device=signal.device).item())
++        noise = torch.randn(n_samples, device=signal.device)
++        if kind == 0:
++            value = noise
++        elif kind == 1:
++            value = 0.8 * noise + 2.0 * (torch.rand(n_samples, device=signal.device) < 0.01).float() * torch.randn(n_samples, device=signal.device)
++        elif kind == 2:
++            value = noise + 1.5 * (u - 0.5) + 0.8 * torch.sin(2.0 * torch.pi * 2.0 * u)
++        elif kind == 3:
++            # A stationary narrow-band interferer is out-of-domain for the
++            # requested non-stationary component count.
++            cycles = float(torch.empty((), device=signal.device).uniform_(4.0, 24.0))
++            value = 0.8 * torch.sin(2.0 * torch.pi * cycles * u) + 0.6 * noise
++        else:
++            envelope = torch.exp(-0.5 * ((u - 0.5) / 0.05).pow(2))
++            value = envelope * noise + 0.35 * torch.randn(n_samples, device=signal.device)
++        value = (value - value.mean()) / value.std().clamp_min(1.0e-6)
++        signal[index] = value
++    batch["active_mask"][mask] = 0.0
++    batch["clean"][mask] = 0.0
++    batch["components"][mask] = 0.0
++    batch["scenario"] = [
++        "ood_reject" if bool(mask[idx]) else name
++        for idx, name in enumerate(batch["scenario"])
++    ]
++    return mask
++
++
++def load_compatible_state(
++    model: torch.nn.Module,
++    state: dict[str, torch.Tensor],
++) -> tuple[int, int]:
++    current = model.state_dict()
++    compatible = {
++        key: value
++        for key, value in state.items()
++        if key in current and tuple(value.shape) == tuple(current[key].shape)
++    }
++    model.load_state_dict(compatible, strict=False)
++    copied_rows = 0
++    current = model.state_dict()
++    for key in ("classifier.1.weight", "classifier.1.bias", "classifier.0.weight", "classifier.0.bias"):
++        if key not in state or key not in current:
++            continue
++        source = state[key]
++        target = current[key]
++        if (
++            target.ndim == source.ndim
++            and target.shape[0] == source.shape[0] + 1
++            and tuple(target.shape[1:]) == tuple(source.shape[1:])
++        ):
++            target = target.clone()
++            target[1:] = source
++            target[0] = source.mean(dim=0) if source.ndim > 1 else source.mean()
++            compatible[key] = target
++            copied_rows += 1
++    if copied_rows:
++        model.load_state_dict(compatible, strict=False)
++    return len(compatible), len(state) - len(compatible) + copied_rows
++
++
+ def main() -> None:
+     parser = argparse.ArgumentParser()
+     parser.add_argument("--config", default="stage2_iccd/configs/active_count_simple.yaml")
+diff --git a/stage2_iccd/src/stage2_iccd/train_stage2.py b/stage2_iccd/src/stage2_iccd/train_stage2.py
+index 3703f90..0bc0584 100644
+--- a/stage2_iccd/src/stage2_iccd/train_stage2.py
++++ b/stage2_iccd/src/stage2_iccd/train_stage2.py
+@@ -14,7 +14,12 @@ from tqdm import trange
+ from ifnet_stage1.config import choose_device, load_config
+ from ifnet_stage1.simulation import ChirpSimulator, sim_config_from_dict
+ 
+-from .candidates import FrozenIFNetCandidateProvider, OraclePerturbedCandidateProvider, STFTPeakCandidateProvider
++from .candidates import (
++    FrozenIFNetCandidateProvider,
++    GearOrderCandidateProvider,
++    OraclePerturbedCandidateProvider,
++    STFTPeakCandidateProvider,
++)
+ from .differentiable_iccd import iccd_config_from_dict
+ from .losses import (
+     candidate_entropy,
+@@ -26,6 +31,7 @@ from .losses import (
+     if_smoothness,
+     if_third_derivative,
+     min_gap_barrier,
++    optimal_assignment_columns,
+     reconstruction_snr_db,
+     sinusoidal_curvature_consistency,
+ )
+@@ -194,6 +200,22 @@ def make_candidate_provider(init_cfg: dict[str, Any], device: torch.device, seed
+             alt_smooth_kernel=int(init_cfg.get("alt_smooth_kernel", 61)),
+             device=device,
+         )
++    if mode == "gear_order_ridges":
++        return GearOrderCandidateProvider(
++            num_components=int(init_cfg.get("num_components", init_cfg.get("q", 6))),
++            num_candidates=int(init_cfg.get("num_candidates", 3)),
++            fs=float(init_cfg.get("fs", 1024.0)),
++            n_fft=int(init_cfg.get("n_fft", 512)),
++            win_length=int(init_cfg.get("win_length", 256)),
++            hop_length=int(init_cfg.get("hop_length", 4)),
++            freq_min=float(init_cfg.get("freq_min", 35.0)),
++            freq_max=float(init_cfg.get("freq_max", 430.0)),
++            min_gap_hz=float(init_cfg.get("min_gap_hz", 4.0)),
++            centroid_radius=int(init_cfg.get("centroid_radius", 2)),
++            smooth_kernel=int(init_cfg.get("smooth_kernel", 31)),
++            alt_smooth_kernel=int(init_cfg.get("alt_smooth_kernel", 61)),
++            device=device,
++        )
+     raise ValueError(f"Unknown init.mode: {mode}")
+ 
+ 
+@@ -332,12 +354,19 @@ def masked_permutation_l1(pred_if: torch.Tensor, target_if: torch.Tensor, active
+         active_mask = torch.ones((bsz, q), device=pred_if.device, dtype=pred_if.dtype)
+     else:
+         active_mask = active_mask.to(device=pred_if.device, dtype=pred_if.dtype)
+-    perms = list(itertools.permutations(range(q)))
+-    rows = torch.arange(q, device=pred_if.device)
+-    costs = []
+     component_cost = torch.empty((bsz, q, q), device=pred_if.device, dtype=pred_if.dtype)
+     for pred_idx in range(q):
+         component_cost[:, pred_idx, :] = (pred_if[:, pred_idx : pred_idx + 1] - target_if).abs().mean(dim=-1)
++    if q > 4:
++        active_denom = active_mask.sum(dim=1).clamp_min(1.0)
++        assignment_cost = component_cost * active_mask[:, None, :] / active_denom[:, None, None]
++        columns = optimal_assignment_columns(assignment_cost)
++        matched = component_cost.gather(2, columns.unsqueeze(-1)).squeeze(-1)
++        matched_mask = active_mask.gather(1, columns)
++        return ((matched * matched_mask).sum(dim=1) / matched_mask.sum(dim=1).clamp_min(1.0)).mean()
++    perms = list(itertools.permutations(range(q)))
++    rows = torch.arange(q, device=pred_if.device)
++    costs = []
+     for perm in perms:
+         perm_tensor = torch.tensor(perm, device=pred_if.device)
+         matched = component_cost[:, rows, perm_tensor]

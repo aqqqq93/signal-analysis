@@ -31,14 +31,20 @@ DIFFICULT_SCENARIOS = {"crossing", "sinusoidal_fm", "tangent_or_overlap"}
 @dataclass
 class P15PipelineConfig:
     active_checkpoint: str = "stage2_iccd/runs/active_count_simple_near_parallel/latest.pt"
+    middle_active_checkpoint: str | None = None
+    middle_endpoint_confidence_threshold: float = 0.0
+    middle_min_primary_confidence: float = 0.25
     single_checkpoint: str = "stage2_iccd/runs/simple_single_component/latest.pt"
     multi_checkpoint: str = "stage2_iccd/runs/simple_multicomponent_long/latest.pt"
     local_jump_checkpoint: str = "stage2_iccd/runs/local_jump_segmented_p1/latest.pt"
     all_expert_checkpoint: str = "stage2_iccd/runs/all_multiexpert_ohem_p1/latest.pt"
     crossing_checkpoint: str | None = None
+    three_checkpoint: str | None = None
+    variable_checkpoint: str | None = None
     low_confidence_all_expert_threshold: float = 0.58
     near_parallel_second_peak_rate: float = 0.18
     near_parallel_second_peak_ratio: float = 0.32
+    variable_min_confidence: float = 0.18
     use_scenario_hints: bool = True
 
 
@@ -80,7 +86,11 @@ class Stage2Branch:
             batch["if_hz"].shape[-1],
             self.refinement_extra_cfg,
         )
-        return self.model(batch["signal"], candidate_if, refinement_extra=refinement_extra)
+        out = self.model(batch["signal"], candidate_if, refinement_extra=refinement_extra)
+        requested = batch.get("requested_active_count")
+        if isinstance(requested, torch.Tensor) and self.sim_cfg.num_components > 3:
+            out = select_active_component_slots(out, requested)
+        return out
 
 
 class P15Stage2Pipeline:
@@ -93,7 +103,16 @@ class P15Stage2Pipeline:
         self.active_cfg = active_ckpt["config"]
         self.stft_cfg = stft_config_from_dict(self.active_cfg["stft"])
         active_model_cfg = active_count_config_from_dict(active_ckpt.get("model_cfg", self.active_cfg.get("active_count")))
-        self.active_names = tuple(active_ckpt.get("active_count_names", active_count_names(active_model_cfg.num_classes)))
+        self.active_include_reject = active_model_cfg.include_reject_class
+        self.active_names = tuple(
+            active_ckpt.get(
+                "active_count_names",
+                active_count_names(
+                    active_model_cfg.num_classes,
+                    include_reject_class=active_model_cfg.include_reject_class,
+                ),
+            )
+        )
         self.active_model = ActiveCountClassifier(
             feature_channels(self.stft_cfg),
             active_model_cfg,
@@ -101,6 +120,34 @@ class P15Stage2Pipeline:
         ).to(self.device)
         self.active_model.load_state_dict(active_ckpt["model"])
         self.active_model.eval()
+        self.middle_active_model = None
+        if self.cfg.middle_active_checkpoint:
+            middle_ckpt = torch.load(
+                self.cfg.middle_active_checkpoint,
+                map_location=self.device,
+                weights_only=False,
+            )
+            middle_model_cfg = active_count_config_from_dict(
+                middle_ckpt.get("model_cfg", middle_ckpt["config"].get("active_count"))
+            )
+            middle_names = tuple(
+                middle_ckpt.get(
+                    "active_count_names",
+                    active_count_names(
+                        middle_model_cfg.num_classes,
+                        include_reject_class=middle_model_cfg.include_reject_class,
+                    ),
+                )
+            )
+            if middle_names != self.active_names:
+                raise ValueError("Primary and middle active-count class names do not match.")
+            self.middle_active_model = ActiveCountClassifier(
+                feature_channels(self.stft_cfg),
+                middle_model_cfg,
+                num_classes=len(self.active_names),
+            ).to(self.device)
+            self.middle_active_model.load_state_dict(middle_ckpt["model"])
+            self.middle_active_model.eval()
         self.branches = {
             "single": Stage2Branch("single", self.cfg.single_checkpoint, self.device),
             "multi": Stage2Branch("multi", self.cfg.multi_checkpoint, self.device),
@@ -109,6 +156,10 @@ class P15Stage2Pipeline:
         }
         if self.cfg.crossing_checkpoint:
             self.branches["crossing"] = Stage2Branch("crossing", self.cfg.crossing_checkpoint, self.device)
+        if self.cfg.three_checkpoint:
+            self.branches["three"] = Stage2Branch("three", self.cfg.three_checkpoint, self.device)
+        if self.cfg.variable_checkpoint:
+            self.branches["variable"] = Stage2Branch("variable", self.cfg.variable_checkpoint, self.device)
 
     @torch.no_grad()
     def run(
@@ -119,9 +170,11 @@ class P15Stage2Pipeline:
     ) -> tuple[dict[str, torch.Tensor], dict[str, Any]]:
         route = self.route(batch["signal"], fs, scenario_hints=scenario_hints)
         outputs: dict[int, dict[str, torch.Tensor]] = {}
+        routed_batch = dict(batch)
+        routed_batch["requested_active_count"] = route["active_pred"]
         for branch_name in sorted(set(route["branch"])):
             mask = torch.tensor([name == branch_name for name in route["branch"]], device=self.device, dtype=torch.bool)
-            sub_batch = slice_batch(batch, mask)
+            sub_batch = slice_batch(routed_batch, mask)
             sub_out = self.branches[branch_name].run(sub_batch)
             keep = torch.where(mask)[0].detach().cpu().tolist()
             for local_idx, original_idx in enumerate(keep):
@@ -133,6 +186,14 @@ class P15Stage2Pipeline:
         )
         if "refined_if_hz" in merged:
             merged["identity_stable_if_hz"] = identity_stable_if(merged["refined_if_hz"])
+        rejected = route["active_pred"] == 0
+        if bool(rejected.any()):
+            for key in ("components", "reconstruction"):
+                value = merged.get(key)
+                if isinstance(value, torch.Tensor) and value.shape[:1] == rejected.shape:
+                    value = value.clone()
+                    value[rejected] = 0.0
+                    merged[key] = value
         return merged, route
 
     @torch.no_grad()
@@ -143,9 +204,44 @@ class P15Stage2Pipeline:
         scenario_hints: Sequence[str] | None = None,
     ) -> dict[str, Any]:
         feats, _ = log_spectrogram(signal, self.stft_cfg, fs)
-        logits = self.active_model(feats)
+        primary_logits = self.active_model(feats)
+        logits = primary_logits
+        middle_used = torch.zeros(signal.shape[0], device=signal.device, dtype=torch.bool)
+        if self.middle_active_model is not None:
+            middle_logits = self.middle_active_model(feats)
+            primary_probs = torch.softmax(primary_logits, dim=1)
+            primary_confidence, primary_class = primary_probs.max(dim=1)
+            primary_count = torch.tensor(
+                [
+                    _active_name_to_count(self.active_names[int(index)])
+                    for index in primary_class.detach().cpu().tolist()
+                ],
+                device=signal.device,
+                dtype=torch.long,
+            )
+            middle_used = (
+                (primary_count >= 2)
+                & (primary_count <= 5)
+                & (
+                    primary_confidence
+                    >= float(self.cfg.middle_min_primary_confidence)
+                )
+            )
+            middle_used = middle_used | (
+                ((primary_count == 1) | (primary_count == 6))
+                & (
+                    primary_confidence
+                    < float(self.cfg.middle_endpoint_confidence_threshold)
+                )
+            )
+            logits = torch.where(middle_used[:, None], middle_logits, primary_logits)
         probs = torch.softmax(logits, dim=1)
-        pred = probs.argmax(dim=1)
+        pred_class = probs.argmax(dim=1)
+        active_pred = torch.tensor(
+            [_active_name_to_count(self.active_names[int(index)]) for index in pred_class.detach().cpu().tolist()],
+            device=signal.device,
+            dtype=torch.long,
+        )
         confidence = probs.max(dim=1).values
         peak_features = compute_peak_count_features(feats, 8)
         second_peak_rate = peak_features[:, 0]
@@ -155,10 +251,23 @@ class P15Stage2Pipeline:
             raise ValueError("scenario_hints must have one item per sample.")
         branches: list[str] = []
         for idx, hint in enumerate(hints):
-            branch = "single" if int(pred[idx]) == 0 else "multi"
+            active_count = int(active_pred[idx])
+            if active_count <= 0:
+                branches.append("single")
+                continue
+            if active_count <= 1:
+                branch = "single"
+            elif active_count == 2:
+                branch = "multi"
+            elif active_count == 3 and "three" in self.branches:
+                branch = "three"
+            elif active_count >= 4 and "variable" in self.branches:
+                branch = "variable"
+            else:
+                branch = "all_expert"
             near_parallel_has_two_ridges = (
                 hint == "near_parallel"
-                and int(pred[idx]) > 0
+                and active_count > 1
                 and float(second_peak_rate[idx]) >= self.cfg.near_parallel_second_peak_rate
                 and float(second_peak_ratio[idx]) >= self.cfg.near_parallel_second_peak_ratio
             )
@@ -170,17 +279,35 @@ class P15Stage2Pipeline:
                 branch = "all_expert"
             elif self.cfg.use_scenario_hints and near_parallel_has_two_ridges:
                 branch = "multi"
-            elif int(pred[idx]) > 0 and float(confidence[idx]) < self.cfg.low_confidence_all_expert_threshold:
+            elif (
+                active_count > 0
+                and float(confidence[idx]) < self.cfg.low_confidence_all_expert_threshold
+                and not (
+                    branch == "variable"
+                    and float(confidence[idx]) >= self.cfg.variable_min_confidence
+                )
+            ):
                 branch = "all_expert"
             branches.append(branch)
         return {
             "branch": branches,
-            "active_pred": pred + 1,
+            "active_pred": active_pred,
+            "active_class_index": pred_class,
+            "active_rejected": active_pred == 0,
             "active_confidence": confidence,
             "active_probs": probs,
+            "middle_active_used": middle_used,
             "second_peak_rate": second_peak_rate,
             "second_peak_ratio": second_peak_ratio,
         }
+
+
+def _active_name_to_count(name: str) -> int:
+    if str(name) == "reject":
+        return 0
+    if str(name).startswith("active_"):
+        return int(str(name).split("_", 1)[1])
+    raise ValueError(f"Unsupported active-count class name: {name}")
 
 
 def slice_batch(batch: dict[str, Any], mask: torch.Tensor) -> dict[str, Any]:
@@ -247,6 +374,24 @@ def topk_candidate_weights(weights: torch.Tensor | None, k: int = 2) -> tuple[to
 def identity_stable_if(if_hz: torch.Tensor) -> torch.Tensor:
     if if_hz.ndim != 3 or if_hz.shape[1] < 2:
         return if_hz
+    if if_hz.shape[1] >= 4:
+        from scipy.optimize import linear_sum_assignment
+
+        stable = if_hz.clone()
+        for bidx in range(if_hz.shape[0]):
+            previous = stable[bidx, :, 0]
+            velocity = torch.zeros_like(previous)
+            for tidx in range(1, if_hz.shape[-1]):
+                current = if_hz[bidx, :, tidx]
+                predicted = previous + velocity
+                cost = (predicted[:, None] - current[None, :]).abs()
+                row_idx, column_idx = linear_sum_assignment(cost.detach().cpu().numpy())
+                reordered = current[torch.as_tensor(column_idx, device=current.device)]
+                stable[bidx, torch.as_tensor(row_idx, device=current.device), tidx] = reordered
+                new_velocity = reordered - previous
+                velocity = 0.7 * velocity + 0.3 * new_velocity
+                previous = reordered
+        return stable
     stable = if_hz.clone()
     for bidx in range(if_hz.shape[0]):
         prev = stable[bidx, :, 0]
@@ -260,6 +405,44 @@ def identity_stable_if(if_hz: torch.Tensor) -> torch.Tensor:
                 current = swap
             prev = current
     return stable
+
+
+def select_active_component_slots(
+    out: dict[str, torch.Tensor],
+    requested_active_count: torch.Tensor,
+) -> dict[str, torch.Tensor]:
+    """Move the strongest requested components to the leading slots.
+
+    A six-slot ICCD solve is kept internally, but inference reconstruction only
+    sums the requested number of energetic components. This gives variable-K
+    behavior without changing tensor shapes or destabilizing legacy branches.
+    """
+
+    components = out.get("components")
+    if components is None or components.ndim != 3:
+        return out
+    bsz, num_components, _ = components.shape
+    requested = requested_active_count.to(device=components.device).round().long().clamp(1, num_components)
+    energy = components.pow(2).mean(dim=-1)
+    order = energy.argsort(dim=1, descending=True)
+    result = dict(out)
+    component_keys = ("components", "if_hz", "initial_if_hz", "delta_if_hz", "refined_if_hz")
+    for key in component_keys:
+        value = out.get(key)
+        if not isinstance(value, torch.Tensor) or value.ndim < 2 or value.shape[:2] != (bsz, num_components):
+            continue
+        gather_shape = [bsz, num_components] + [1] * (value.ndim - 2)
+        gather_index = order.view(*gather_shape).expand_as(value)
+        result[key] = value.gather(1, gather_index)
+    selected_components = result["components"].clone()
+    slot_index = torch.arange(num_components, device=components.device).view(1, -1)
+    active_slot_mask = slot_index < requested.view(-1, 1)
+    selected_components = selected_components * active_slot_mask.unsqueeze(-1).to(selected_components.dtype)
+    result["components"] = selected_components
+    result["reconstruction"] = selected_components.sum(dim=1)
+    result["active_slot_mask"] = active_slot_mask.to(selected_components.dtype)
+    result["component_energy"] = energy.gather(1, order)
+    return result
 
 
 def _select_sample(value: torch.Tensor, index: int) -> torch.Tensor:

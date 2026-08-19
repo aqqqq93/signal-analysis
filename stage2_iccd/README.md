@@ -257,6 +257,20 @@ $env:PYTHONPATH="stage2_iccd/src;ifnet_stage1/src"
 .\.venv_ifnet\Scripts\python.exe -m stage2_iccd.p3_real_signal_pipeline --npy-dir path\to\npy_signals --output-dir stage2_iccd/runs/p3_real_signal_entry --max-files 16
 ```
 
+Mixed-rate MAT real-signal validation with physical-Hz correction, guarded
+1/2/3-component routing, component completion, and windowed ACMD checks:
+
+```powershell
+$env:PYTHONPATH="stage2_iccd/src;ifnet_stage1/src"
+.\.venv_ifnet\Scripts\python.exe -m stage2_iccd.real_signal_validation --config stage2_iccd/configs/real_signal_validation.json --output-dir stage2_iccd/runs/real_signal_validation_v1
+```
+
+The default inference timebase is now `duration_normalized`: a complete record
+is mapped to the model's one-second axis, the router and Stage1 both run at the
+model sampling rate, and model frequencies are converted back to physical Hz
+using the source-record duration. Use `--timebase-mode legacy` only to reproduce
+older outputs.
+
 Optional scenario hints can be supplied when a file is known to be crossing-like:
 
 ```powershell
@@ -341,3 +355,19 @@ For a closer match to the stage-1 soft top-2 workflow, `configs/frozen_ifnet.yam
 - `p3_real_signal_pipeline.py` is the first P3 entrypoint: it scans a directory of `.npy` signals, runs STFT domain-gap diagnostics, runs P2.5 routed inference for each file, and writes `p3_summary.json` plus `p3_report.html`.
 - P3 keeps Stage1 frozen. The report only decides whether Stage2-only tuning is reasonable; it does not automatically fine-tune any checkpoint.
 - Smoke output was generated under `stage2_iccd/runs/p3_real_signal_entry_smoke` from two temporary synthetic `.npy` signals. The crossing-like sample routed to the P2.5 crossing branch with top-2 weight sum `1.0`; the simple two-component sample routed to the multi branch.
+
+## Current 1–6 Component Gear Extension
+
+- `active_count_1to6_gear_p1.yaml` trains an ordinal-aware 1–6 active-count classifier on ordinary chirps plus gear-specific harmonic-order, weak-harmonic, and close-order scenarios.
+- `gear_variable_1to6_guided_p4.yaml` documents the latest six-slot training setup. The deployed guarded checkpoint remains `runs/gear_variable_1to6_p1/latest.pt`, because later component-wise fusion experiments did not pass the synthetic reconstruction regression.
+- Six-component matching uses a Hungarian assignment for `Q > 4`, avoiding repeated enumeration of all 720 permutations.
+- `P15PipelineConfig.variable_checkpoint` enables the six-slot branch while preserving the established one-, two-, and three-component specialists.
+- Low-confidence 4–6 predictions require a larger common-ICCD reconstruction gain before they can replace the stable path. ACMD remains a separately gated windowed refiner.
+
+Train and validate the extension:
+
+```powershell
+$env:PYTHONPATH="stage2_iccd/src;ifnet_stage1/src"
+.\.venv_ifnet\Scripts\python.exe -m stage2_iccd.train_active_count --config stage2_iccd/configs/active_count_1to6_gear_p1.yaml
+.\.venv_ifnet\Scripts\python.exe -m stage2_iccd.real_signal_validation --config stage2_iccd/configs/real_signal_validation.json --output-dir stage2_iccd/runs/real_signal_validation_v2_1to6
+```

@@ -63,14 +63,20 @@ class CandidateMixer(nn.Module):
         fusion: str = "residual",
         feature_dim: int = 8,
         hidden: int = 24,
+        num_components: int | None = None,
     ):
         super().__init__()
         if num_candidates < 1:
             raise ValueError("num_candidates must be at least 1.")
         self.fusion = str(fusion)
-        if self.fusion not in {"first", "bias", "residual", "feature_attention"}:
+        if self.fusion not in {"first", "bias", "residual", "feature_attention", "component_bias", "component_residual"}:
             raise ValueError(f"Unknown candidate fusion mode: {self.fusion}")
         self.bias = nn.Parameter(torch.zeros(num_candidates))
+        self.component_bias = (
+            nn.Parameter(torch.zeros(int(num_components), num_candidates))
+            if self.fusion in {"component_bias", "component_residual"} and num_components is not None
+            else None
+        )
         self.raw_temperature = nn.Parameter(_inverse_softplus(torch.tensor(max(temperature - temperature_min, 1.0e-6))))
         self.temperature_min = float(temperature_min)
         self.feature_dim = max(1, int(feature_dim))
@@ -99,6 +105,24 @@ class CandidateMixer(nn.Module):
             raise ValueError(f"Expected candidates [B, C, Q, N], got {tuple(candidate_if_hz.shape)}")
         num_candidates = candidate_if_hz.shape[1]
         bias = self.bias[:num_candidates]
+        if self.fusion in {"component_bias", "component_residual"}:
+            if self.component_bias is None or self.component_bias.shape[0] < candidate_if_hz.shape[2]:
+                raise ValueError("component_residual fusion requires a component bias for every output slot")
+            if self.fusion == "component_bias" or signal is None or iccd is None:
+                residual_score = candidate_if_hz.new_zeros((candidate_if_hz.shape[0], num_candidates))
+            else:
+                residual_score = self._residual_scores(candidate_if_hz, signal, iccd)
+            component_logits = (
+                self.component_bias[: candidate_if_hz.shape[2], :num_candidates].view(1, candidate_if_hz.shape[2], num_candidates)
+                - residual_score[:, None, :] / self.temperature.clamp_min(self.temperature_min)
+            )
+            component_weights = torch.softmax(component_logits, dim=-1)
+            mixed = (
+                candidate_if_hz.permute(0, 2, 1, 3)
+                * component_weights.unsqueeze(-1)
+            ).sum(dim=2)
+            weights = component_weights.mean(dim=1)
+            return mixed, weights
         if self.fusion == "first":
             weights = candidate_if_hz.new_zeros((candidate_if_hz.shape[0], num_candidates))
             weights[:, 0] = 1.0
@@ -244,6 +268,7 @@ class Stage2ICCDModel(nn.Module):
             fusion=model_cfg.candidate_fusion,
             feature_dim=model_cfg.candidate_feature_dim,
             hidden=model_cfg.candidate_hidden,
+            num_components=num_components,
         )
         self.refine_head = IFRefinementHead(
             num_components=num_components,

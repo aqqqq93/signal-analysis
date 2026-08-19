@@ -1,0 +1,75 @@
+{
+  "datasets": [
+    {
+      "name": "rub_impact",
+      "label_zh": "机组碰摩振动",
+      "signal_path": "实测数据/机组振动信号/vibdata.mat",
+      "signal_key": "data",
+      "fs": 2000.0,
+      "trim_each_side": 12,
+      "expected_components": 6,
+      "completion_strategy": "harmonic",
+      "paper_reference": "真实碰摩信号：0.5 s、2000 Hz；六个分量的 IF 围绕约 90 Hz 的整数倍波动。"
+    },
+    {
+      "name": "hydro_shutdown",
+      "label_zh": "水轮机停机振动",
+      "signal_path": "实测数据/水轮机数据/Example4/Sigreal.mat",
+      "signal_key": "Sigreal",
+      "fs": 16.0,
+      "expected_components": 4,
+      "completion_strategy": "harmonic",
+      "reference_if_coefficients": [
+        [1.6045, -0.0618, 0.0011, -7.8561e-06],
+        [3.1383, -0.1215, 0.0023, -1.6728e-05],
+        [4.7132, -0.1840, 0.0036, -2.5872e-05],
+        [6.2118, -0.2367, 0.0045, -3.2075e-05]
+      ],
+      "paper_reference": "真实水轮机停机信号：16 Hz、1032 点；由基频及 2/3/4 倍频共四个分量构成。"
+    },
+    {
+      "name": "bat_echo",
+      "label_zh": "蝙蝠回声",
+      "signal_path": "实测数据/蝙蝠声波数据/bat.mat",
+      "signal_key": "batecho",
+      "fs_key": "Fs",
+      "reverse": true,
+      "expected_components": 4,
+      "completion_strategy": "residual",
+      "paper_reference": "真实蝙蝠回声：60 kHz、400 点；由四个非线性调频分量组成。"
+    },
+    {
+      "name": "gear_healthy",
+      "label_zh": "行星齿轮健康基线",
+      "signal_path": "实测数据/齿轮箱振动数据/实验行星齿轮无故障/Sigdown.mat",
+      "signal_key": "Sigdown",
+      "time_path": "实测数据/齿轮箱振动数据/实验行星齿轮无故障/tdown.mat",
+      "time_key": "tdown",
+      "expected_components": 5,
+      "completion_strategy": "residual_guarded",
+      "paper_reference": "健康基线的阶次谱主要包含五个特征分量；本文数据关注 0-400 Hz。"
+    },
+    {
+      "name": "gear_wear",
+      "label_zh": "行星齿轮轮齿磨损",
+      "signal_path": "实测数据/齿轮箱振动数据/实验行星齿轮轮齿磨损/Sigdown.mat",
+      "signal_key": "Sigdown",
+      "time_path": "实测数据/齿轮箱振动数据/实验行星齿轮轮齿磨损/tdown.mat",
+      "time_key": "tdown",
+      "expected_components": 6,
+      "completion_strategy": "residual_guarded",
+      "paper_reference": "轮齿磨损工况的阶次谱至少包含六个主要特征分量，并存在弱分量和近间隔分量。"
+    },
+    {
+      "name": "gear_spall",
+      "label_zh": "行星齿轮轮齿剥落",
+      "signal_path": "实测数据/齿轮箱振动数据/实验行星齿轮轮齿剥落/Sigdown.mat",
+      "signal_key": "Sigdown",
+      "time_path": "实测数据/齿轮箱振动数据/实验行星齿轮轮齿剥落/tdown.mat",
+      "time_key": "tdown",
+      "expected_components": 4,
+      "completion_strategy": "residual_guarded",
+      "paper_reference": "轮齿局部剥落工况关注 0-80 Hz；论文指出至少包含四条可诊断的近间隔或弱特征 IF。"
+    }
+  ]
+}

@@ -1,0 +1,242 @@
+{"kind":"deck","id":"pr/r11xdo","name":"Deck"}
+{"kind":"layout","layoutId":"/ppt/slideMasters/slideMaster1.xml","name":"","type":"master"}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout1.xml","name":"标题幻灯片","type":"title","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"subtitle","type":"subtitle","textPreview":"单击此处编辑母版副标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout2.xml","name":"标题和内容"}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout3.xml","name":"仅标题","type":"titleOnly","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout4.xml","name":"空白","type":"blank"}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout5.xml","name":"1_标题和内容","type":"obj","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"2","textPreview":"单击此处编辑母版文本样式 | 第二级 | 第三级 | 第四级 | 第五级"},{"name":"dateTime","type":"dateTime","textPreview":"2019/12/16"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber","textPreview":"‹#›"}]}
+{"kind":"layout","layoutId":"/ppt/slideMasters/slideMaster2.xml","name":"","type":"master","placeholders":[{"name":"slideNumber","type":"slideNumber","textPreview":"- ‹#› -"},{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout6.xml","name":"标题幻灯片","type":"title","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"subtitle","type":"subtitle","textPreview":"单击此处编辑母版副标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout7.xml","name":"标题和内容","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"slideNumber","type":"slideNumber","textPreview":"- ‹#› -"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout8.xml","name":"1_标题和内容","type":"obj","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"2","textPreview":"单击此处编辑母版文本样式 | 第二级 | 第三级 | 第四级 | 第五级"},{"name":"slideNumber","type":"slideNumber","textPreview":"- ‹#› -"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout9.xml","name":"自定义版式","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"subtitle","type":"subtitle","textPreview":"单击此处编辑母版副标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout10.xml","name":"空白","type":"blank","placeholders":[{"name":"dateTime","type":"dateTime"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber","textPreview":"‹#›"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout11.xml","name":"2_标题和内容","placeholders":[{"name":"2","textPreview":"单击此处编辑母版文本样式 | 第二级 | 第三级 | 第四级 | 第五级"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout12.xml","name":"仅标题","type":"titleOnly","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideMasters/slideMaster3.xml","name":"","type":"master","placeholders":[{"name":"slideNumber","type":"slideNumber","textPreview":"- ‹#› -"},{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout13.xml","name":"标题幻灯片","type":"title","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"subtitle","type":"subtitle","textPreview":"单击此处编辑母版副标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout14.xml","name":"标题和内容","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"slideNumber","type":"slideNumber","textPreview":"- ‹#› -"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout15.xml","name":"1_标题和内容","type":"obj","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"2","textPreview":"单击此处编辑母版文本样式 | 第二级 | 第三级 | 第四级 | 第五级"},{"name":"slideNumber","type":"slideNumber","textPreview":"- ‹#› -"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout16.xml","name":"自定义版式","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"subtitle","type":"subtitle","textPreview":"单击此处编辑母版副标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout17.xml","name":"空白","type":"blank","placeholders":[{"name":"dateTime","type":"dateTime"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber","textPreview":"‹#›"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout18.xml","name":"2_标题和内容","placeholders":[{"name":"2","textPreview":"单击此处编辑母版文本样式 | 第二级 | 第三级 | 第四级 | 第五级"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout19.xml","name":"仅标题","type":"titleOnly","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideMasters/slideMaster4.xml","name":"","type":"master","placeholders":[{"name":"slideNumber","type":"slideNumber","textPreview":"- ‹#› -"},{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout20.xml","name":"标题幻灯片","type":"title","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"subtitle","type":"subtitle","textPreview":"单击此处编辑母版副标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout21.xml","name":"标题和内容","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"slideNumber","type":"slideNumber","textPreview":"- ‹#› -"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout22.xml","name":"自定义版式","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"subtitle","type":"subtitle","textPreview":"单击此处编辑母版副标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout23.xml","name":"空白","type":"blank","placeholders":[{"name":"dateTime","type":"dateTime"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber","textPreview":"‹#›"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout24.xml","name":"2_标题和内容","placeholders":[{"name":"2","textPreview":"单击此处编辑母版文本样式 | 第二级 | 第三级 | 第四级 | 第五级"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout25.xml","name":"仅标题","type":"titleOnly","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideMasters/slideMaster5.xml","name":"","type":"master","placeholders":[{"name":"slideNumber","type":"slideNumber","textPreview":"- ‹#› -"},{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout26.xml","name":"标题幻灯片","type":"title","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"subtitle","type":"subtitle","textPreview":"单击此处编辑母版副标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout27.xml","name":"标题和内容","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"slideNumber","type":"slideNumber","textPreview":"- ‹#› -"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout28.xml","name":"自定义版式","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"subtitle","type":"subtitle","textPreview":"单击此处编辑母版副标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout29.xml","name":"空白","type":"blank","placeholders":[{"name":"dateTime","type":"dateTime"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber","textPreview":"‹#›"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout30.xml","name":"2_标题和内容","placeholders":[{"name":"2","textPreview":"单击此处编辑母版文本样式 | 第二级 | 第三级 | 第四级 | 第五级"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout31.xml","name":"仅标题","type":"titleOnly","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideMasters/slideMaster6.xml","name":"","type":"master","placeholders":[{"name":"slideNumber","type":"slideNumber","textPreview":"- ‹#› -"},{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout32.xml","name":"标题幻灯片","type":"title","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"subtitle","type":"subtitle","textPreview":"单击此处编辑母版副标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout33.xml","name":"标题和内容","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"slideNumber","type":"slideNumber","textPreview":"- ‹#› -"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout34.xml","name":"1_标题和内容","type":"obj","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"2","textPreview":"单击此处编辑母版文本样式 | 第二级 | 第三级 | 第四级 | 第五级"},{"name":"slideNumber","type":"slideNumber","textPreview":"- ‹#› -"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout35.xml","name":"自定义版式","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"subtitle","type":"subtitle","textPreview":"单击此处编辑母版副标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout36.xml","name":"空白","type":"blank","placeholders":[{"name":"dateTime","type":"dateTime"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber","textPreview":"‹#›"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout37.xml","name":"2_标题和内容","placeholders":[{"name":"2","textPreview":"单击此处编辑母版文本样式 | 第二级 | 第三级 | 第四级 | 第五级"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout38.xml","name":"仅标题","type":"titleOnly","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideMasters/slideMaster7.xml","name":"","type":"master","placeholders":[{"name":"slideNumber","type":"slideNumber","textPreview":"- ‹#› -"},{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout39.xml","name":"标题幻灯片","type":"title","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"subtitle","type":"subtitle","textPreview":"单击此处编辑母版副标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout40.xml","name":"标题和内容","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"slideNumber","type":"slideNumber","textPreview":"- ‹#› -"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout41.xml","name":"1_标题和内容","type":"obj","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"2","textPreview":"单击此处编辑母版文本样式 | 第二级 | 第三级 | 第四级 | 第五级"},{"name":"slideNumber","type":"slideNumber","textPreview":"- ‹#› -"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout42.xml","name":"自定义版式","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"},{"name":"subtitle","type":"subtitle","textPreview":"单击此处编辑母版副标题样式"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout43.xml","name":"空白","type":"blank","placeholders":[{"name":"dateTime","type":"dateTime"},{"name":"footer","type":"footer"},{"name":"slideNumber","type":"slideNumber","textPreview":"‹#›"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout44.xml","name":"2_标题和内容","placeholders":[{"name":"2","textPreview":"单击此处编辑母版文本样式 | 第二级 | 第三级 | 第四级 | 第五级"}]}
+{"kind":"layout","layoutId":"/ppt/slideLayouts/slideLayout45.xml","name":"仅标题","type":"titleOnly","placeholders":[{"name":"title","type":"title","textPreview":"单击此处编辑母版标题样式"}]}
+{"kind":"slide","id":"sl/y90nupkv","slide":1,"title":"ACMD 融入神经网络 ICCD 后的阶段性成果","textShapes":7}
+{"kind":"textbox","id":"sh/i1w3yp8f","slide":1,"name":"inherited-title-replacement","text":"ACMD 融入神经网络 ICCD 后的阶段性成果","textPreview":"ACMD 融入神经网络 ICCD 后的阶段性成果","textChars":24,"textLines":1,"bbox":[24,0,866,82]}
+{"kind":"textbox","id":"sh/547294r6","slide":1,"name":"inherited-subtitle-replacement","text":"阶段汇报","textPreview":"阶段汇报","textChars":4,"textLines":1,"bbox":[24,92,866,45]}
+{"kind":"shape","id":"sh/k3yl0zql","slide":1,"name":"header-red-rule","bbox":[24,83,992,0]}
+{"kind":"shape","id":"sh/7qp4be9c","slide":1,"name":"header-blue-rule","bbox":[24,141,992,0]}
+{"kind":"shape","id":"sh/65g3298r","slide":1,"name":"page-number-cover","bbox":[900,0,140,82]}
+{"kind":"textbox","id":"sh/ts7md4r2","slide":1,"name":"page-number","text":"1/10","textPreview":"1/10","textChars":4,"textLines":1,"bbox":[934,10,78,26]}
+{"kind":"shape","id":"sh/sryl4zqx","slide":1,"name":"footer-blue-rule","bbox":[24,698,992,0]}
+{"kind":"textbox","id":"sh/fu94fe98","slide":1,"name":"subtitle-main","text":"可微物理精修 · 受门控安全接管 · 两组实测验证","textPreview":"可微物理精修 · 受门控安全接管 · 两组实测验证","textChars":25,"textLines":1,"bbox":[82,195,800,58]}
+{"kind":"shape","id":"sh/utg3698n","slide":1,"name":"title-accent","bbox":[82,284,16,180]}
+{"kind":"textbox","id":"sh/wn6dc7eh","slide":1,"name":"opening-thesis","text":"ACMD 已由无条件后处理\n演化为受门控候选","textPreview":"ACMD 已由无条件后处理 | 演化为受门控候选","textChars":22,"textLines":2,"bbox":[125,280,720,142]}
+{"kind":"textbox","id":"sh/hofulsf2","slide":1,"name":"opening-support","text":"网络负责全局形态与分量路由，ICCD/ACMD提供可解释重构与局部物理修正","textPreview":"网络负责全局形态与分量路由，ICCD/ACMD提供可解释重构与局部物理修正","textChars":37,"textLines":1,"bbox":[126,438,770,52]}
+{"kind":"textbox","id":"sh/ul4vaxgb","slide":1,"name":"date","text":"阶段汇报｜2026年7月","textPreview":"阶段汇报｜2026年7月","textChars":12,"textLines":1,"bbox":[126,585,360,36]}
+{"kind":"notes","id":"nt/y90nupkv","slide":1,"text":"本次汇报回顾ACMD从加入系统到当前阶段的完整演进。核心结论是：ACMD没有替代神经网络和ICCD主干，而是逐步被限制为一个受门控的物理精修候选。系统只有在领域匹配、局部和全记录都获益、轨迹身份稳定时才允许ACMD接管，否则保留原网络输出。后续将从接入动机、早期问题、安全化过程、两组实测数据表现以及下一步盲测五个方面展开。\n\n[Sources]\n- D:/signal analysis/stage2_iccd/reports/ACMD至当前成果汇报文本_20260731.md\n- C:/Users/12160/xwechat_files/wxid_epwaucyqybrs12_a209/msg/file/2026-07/博士论文正式答辩-陈是扦v6(1).pptx"}
+{"kind":"slide","id":"sl/hwbqtkby","slide":2,"title":"ACMD 的价值在于局部精修，而不是替代网络主干","textShapes":11}
+{"kind":"textbox","id":"sh/mxgjm5s7","slide":2,"name":"inherited-title-replacement","text":"ACMD 的价值在于局部精修，而不是替代网络主干","textPreview":"ACMD 的价值在于局部精修，而不是替代网络主干","textChars":24,"textLines":1,"bbox":[24,0,866,82]}
+{"kind":"textbox","id":"sh/9072xkry","slide":2,"name":"inherited-subtitle-replacement","text":"研究动机","textPreview":"研究动机","textChars":4,"textLines":1,"bbox":[24,92,866,45]}
+{"kind":"shape","id":"sh/ozy1ofad","slide":2,"name":"header-red-rule","bbox":[24,83,992,0]}
+{"kind":"shape","id":"sh/b29kza94","slide":2,"name":"header-blue-rule","bbox":[24,141,992,0]}
+{"kind":"shape","id":"sh/a10jqpsj","slide":2,"name":"page-number-cover","bbox":[900,0,140,82]}
+{"kind":"textbox","id":"sh/x4r21kru","slide":2,"name":"page-number","text":"2/10","textPreview":"2/10","textChars":4,"textLines":1,"bbox":[934,10,78,26]}
+{"kind":"shape","id":"sh/w3i1sfa9","slide":2,"name":"footer-blue-rule","bbox":[24,698,992,0]}
+{"kind":"shape","id":"sh/r65knqtk","slide":2,"name":"arrow-network-iccd","bbox":[333,300,55,28]}
+{"kind":"shape","id":"sh/q5wjelsz","slide":2,"name":"arrow-iccd-acmd","bbox":[650,300,55,28]}
+{"kind":"shape","id":"sh/ove9o7yd","slide":2,"name":"role-0","bbox":[48,190,300,270]}
+{"kind":"textbox","id":"sh/9wnqhczy","slide":2,"name":"role-title-0","text":"神经网络","textPreview":"神经网络","textChars":4,"textLines":1,"bbox":[66,212,264,44]}
+{"kind":"textbox","id":"sh/mtwrmxg7","slide":2,"name":"role-bullets-0","text":"识别全局 IF 形态\n预测 active-count\n完成专家路由","textPreview":"识别全局 IF 形态 | 预测 active-count | 完成专家路由","textChars":33,"textLines":3,"bbox":[73,274,250,150]}
+{"kind":"shape","id":"sh/nu58f2hs","slide":2,"name":"role-1","bbox":[370,190,300,270]}
+{"kind":"textbox","id":"sh/wjy9sry9","slide":2,"name":"role-title-1","text":"可微 ICCD","textPreview":"可微 ICCD","textChars":7,"textLines":1,"bbox":[388,212,264,44]}
+{"kind":"textbox","id":"sh/xk7qlczu","slide":2,"name":"role-bullets-1","text":"依据 IF 解调与低通\n重构分量并计算残差\n提供统一收益评价","textPreview":"依据 IF 解调与低通 | 重构分量并计算残差 | 提供统一收益评价","textChars":30,"textLines":3,"bbox":[395,274,250,150]}
+{"kind":"shape","id":"sh/ahwrqhgj","slide":2,"name":"role-2","bbox":[692,190,300,270]}
+{"kind":"textbox","id":"sh/bip8jmho","slide":2,"name":"role-title-2","text":"ACMD 候选","textPreview":"ACMD 候选","textChars":7,"textLines":1,"bbox":[710,212,264,44]}
+{"kind":"textbox","id":"sh/cnupgny5","slide":2,"name":"role-bullets-2","text":"根据包络相位局部更新\n补偿近初值频率偏差\n仅满足安全门时接管","textPreview":"根据包络相位局部更新 | 补偿近初值频率偏差 | 仅满足安全门时接管","textChars":30,"textLines":3,"bbox":[717,274,250,150]}
+{"kind":"shape","id":"sh/do3q9szq","slide":2,"bbox":[48,531,944,0]}
+{"kind":"textbox","id":"sh/t8byxkn2","slide":2,"name":"section-需要回答的三个问题","text":"需要回答的三个问题","textPreview":"需要回答的三个问题","textChars":9,"textLines":1,"bbox":[48,500,944,31]}
+{"kind":"textbox","id":"sh/s72xofmh","slide":2,"name":"research-questions","text":"ACMD 能否降低网络初始 IF 的局部偏差？\n精修是否会破坏分量身份或抹平真实突跳？\n面对未知实测信号，系统应在什么条件下允许接管？","textPreview":"ACMD 能否降低网络初始 IF 的局部偏差？ | 精修是否会破坏分量身份或抹平真实突跳？ | 面对未知实测信号，系统应在什么条件下允许接管？","textChars":67,"textLines":3,"bbox":[58,540,920,125]}
+{"kind":"notes","id":"nt/hwbqtkby","slide":2,"text":"网络与ACMD的职责必须明确分开。网络擅长从时频表示中学习全局形态、分量数以及专家选择；ICCD依据瞬时频率完成解调、低通、重构和残差评价；ACMD只在给定初值附近提供物理校正。我们真正要解决的不是“能否串联ACMD”，而是三件事：局部误差能否下降、物理身份是否仍然连续、以及在未知数据上是否能够可靠判断接管条件。\n\n[Sources]\n- D:/signal analysis/stage2_iccd/reports/acmd_gated_residual_summary.md\n- D:/signal analysis/stage2_iccd/reports/ACMD至当前成果汇报文本_20260731.md"}
+{"kind":"slide","id":"sl/ofy9wn61","slide":3,"title":"ACMD 通过包络相位变化生成受限 IF 校正","textShapes":14}
+{"kind":"textbox","id":"sh/by1svqlc","slide":3,"name":"inherited-title-replacement","text":"ACMD 通过包络相位变化生成受限 IF 校正","textPreview":"ACMD 通过包络相位变化生成受限 IF 校正","textChars":23,"textLines":1,"bbox":[24,0,866,82]}
+{"kind":"textbox","id":"sh/cza94vmx","slide":3,"name":"inherited-subtitle-replacement","text":"接入机制与可微公式","textPreview":"接入机制与可微公式","textChars":9,"textLines":1,"bbox":[24,92,866,45]}
+{"kind":"shape","id":"sh/d0jax03i","slide":3,"name":"header-red-rule","bbox":[24,83,992,0]}
+{"kind":"shape","id":"sh/298ryl4v","slide":3,"name":"header-blue-rule","bbox":[24,141,992,0]}
+{"kind":"shape","id":"sh/3ah8rqlg","slide":3,"name":"page-number-cover","bbox":[900,0,140,82]}
+{"kind":"textbox","id":"sh/obq90bml","slide":3,"name":"page-number","text":"3/10","textPreview":"3/10","textChars":4,"textLines":1,"bbox":[934,10,78,26]}
+{"kind":"shape","id":"sh/pcjqtg36","slide":3,"name":"footer-blue-rule","bbox":[24,698,992,0]}
+{"kind":"shape","id":"sh/m5cra54z","slide":3,"name":"formula-panel","bbox":[45,175,570,345]}
+{"kind":"textbox","id":"sh/n6ls3alk","slide":3,"name":"formula-label-1","text":"解调复包络","textPreview":"解调复包络","textChars":5,"textLines":1,"bbox":[72,190,160,36]}
+{"kind":"textbox","id":"sh/n2l4fq98","slide":3,"name":"formula-z","text":"z(t) = a(t) + j b(t)","textPreview":"z(t) = a(t) + j b(t)","textChars":20,"textLines":1,"bbox":[88,225,475,52]}
+{"kind":"textbox","id":"sh/m1c3mlsn","slide":3,"name":"formula-label-2","text":"局部频率校正","textPreview":"局部频率校正","textChars":6,"textLines":1,"bbox":[72,282,190,36]}
+{"kind":"textbox","id":"sh/943mhgre","slide":3,"name":"formula-numerator","text":"a(t)·ḃ(t) − b(t)·ȧ(t)","textPreview":"a(t)·ḃ(t) − b(t)·ȧ(t)","textChars":21,"textLines":1,"bbox":[120,320,420,42]}
+{"kind":"shape","id":"sh/83ulovat","slide":3,"name":"fraction-line","bbox":[127,365,406,0]}
+{"kind":"textbox","id":"sh/v6l4jq94","slide":3,"name":"formula-denominator","text":"2π[a²(t)+b²(t)] + ε","textPreview":"2π[a²(t)+b²(t)] + ε","textChars":19,"textLines":1,"bbox":[120,371,420,42]}
+{"kind":"textbox","id":"sh/a5c3ql8z","slide":3,"name":"formula-delta-prefix","text":"Δf(t) =","textPreview":"Δf(t) =","textChars":7,"textLines":1,"bbox":[62,336,110,52]}
+{"kind":"textbox","id":"sh/x8nml0ra","slide":3,"name":"formula-update","text":"f̂ˡ⁺¹(t) = f̂ˡ(t) − g(t)·η·Δf̃(t) + r(t)","textPreview":"f̂ˡ⁺¹(t) = f̂ˡ(t) − g(t)·η·Δf̃(t) + r(t)","textChars":40,"textLines":1,"bbox":[86,438,485,55]}
+{"kind":"shape","id":"sh/w7ulsvqp","slide":3,"bbox":[650,206,340,0]}
+{"kind":"textbox","id":"sh/ja54na9g","slide":3,"name":"section-符号与作用","text":"符号与作用","textPreview":"符号与作用","textChars":5,"textLines":1,"bbox":[650,175,340,31]}
+{"kind":"textbox","id":"sh/i9w3u58v","slide":3,"name":"symbol-list","text":"a(t), b(t)：解调包络实部与虚部\nΔf(t)：物理频率偏差\ng(t)：0–1门控强度\nη：更新步长\nr(t)：小残差补偿\nε：低能量数值保护","textPreview":"a(t), b(t)：解调包络实部与虚部 | Δf(t)：物理频率偏差 | g(t)：0–1门控强度 | η：更新步长 | r(t)：小残差补偿 | ε：低能量数值保护","textChars":74,"textLines":6,"bbox":[660,220,320,270]}
+{"kind":"shape","id":"sh/e10f2twf","slide":3,"bbox":[45,576,945,0]}
+{"kind":"textbox","id":"sh/f29gbyx0","slide":3,"name":"section-接入路径","text":"接入路径","textPreview":"接入路径","textChars":4,"textLines":1,"bbox":[45,545,945,31]}
+{"kind":"textbox","id":"sh/03ix43e5","slide":3,"name":"integration-path","text":"网络初始 IF  →  ICCD 解调/包络  →  ACMD 校正  →  新 IF 重构  →  收益与身份评价","textPreview":"网络初始 IF  →  ICCD 解调/包络  →  ACMD 校正  →  新 IF 重构  →  收益与身份评价","textChars":58,"textLines":1,"bbox":[62,588,910,55]}
+{"kind":"notes","id":"nt/ofy9wn61","slide":3,"text":"ACMD的核心校正来自解调后复包络的相位变化。分子反映实、虚包络的旋转速度，分母用包络能量归一化，并加入epsilon防止低能量位置发散。当前系统不是把这一校正量直接全部加到IF上，而是经过平滑、门控和小残差后形成受限更新。更新后的IF再次进入ICCD，最终是否采用还要由重构收益、脊线一致性与身份连续性共同判断。\n\n[Sources]\n- D:/signal analysis/stage2_iccd/reports/acmd_gated_residual_summary.md\n- D:/signal analysis/stage2_iccd/reports/ACMD至当前成果汇报文本_20260731.md"}
+{"kind":"slide","id":"sl/jyx0ra1s","slide":4,"title":"只追求 MAE 会用身份交换换取表面精度","textShapes":12}
+{"kind":"textbox","id":"sh/e9sj2tsv","slide":4,"name":"inherited-title-replacement","text":"只追求 MAE 会用身份交换换取表面精度","textPreview":"只追求 MAE 会用身份交换换取表面精度","textChars":20,"textLines":1,"bbox":[24,0,866,82]}
+{"kind":"textbox","id":"sh/1cj2d8b6","slide":4,"name":"inherited-subtitle-replacement","text":"早期实验暴露的核心矛盾","textPreview":"早期实验暴露的核心矛盾","textChars":11,"textLines":1,"bbox":[24,92,866,45]}
+{"kind":"shape","id":"sh/0ba143al","slide":4,"name":"header-red-rule","bbox":[24,83,992,0]}
+{"kind":"shape","id":"sh/rm1k7yt4","slide":4,"name":"header-blue-rule","bbox":[24,141,992,0]}
+{"kind":"shape","id":"sh/ql8jytsj","slide":4,"name":"page-number-cover","bbox":[900,0,140,82]}
+{"kind":"textbox","id":"sh/doj29oba","slide":4,"name":"page-number","text":"4/10","textPreview":"4/10","textChars":4,"textLines":1,"bbox":[934,10,78,26]}
+{"kind":"shape","id":"sh/sna103ap","slide":4,"name":"footer-blue-rule","bbox":[24,698,992,0]}
+{"kind":"textbox","id":"sh/kbm987y5","slide":4,"name":"tradeoff-takeaway","text":"激进门控虽将 MAE 降至 2.62 Hz、SNR 提至 20.10 dB，但身份错误升至 0.751","textPreview":"激进门控虽将 MAE 降至 2.62 Hz、SNR 提至 20.10 dB，但身份错误升至 0.751","textChars":51,"textLines":1,"bbox":[70,493,900,40]}
+{"kind":"shape","id":"sh/5cva1cfq","slide":4,"name":"risk-0","bbox":[45,550,220,105]}
+{"kind":"textbox","id":"sh/i94r6xgz","slide":4,"name":"risk-title-0","text":"近频","textPreview":"近频","textChars":2,"textLines":1,"bbox":[57,565,196,32]}
+{"kind":"textbox","id":"sh/jadsz2xk","slide":4,"name":"risk-body-0","text":"防止轨迹吸附","textPreview":"防止轨迹吸附","textChars":6,"textLines":1,"bbox":[57,603,196,32]}
+{"kind":"shape","id":"sh/w72947yt","slide":4,"name":"risk-1","bbox":[290,550,220,105]}
+{"kind":"textbox","id":"sh/x8vaxsfe","slide":4,"name":"risk-title-1","text":"交叉","textPreview":"交叉","textChars":2,"textLines":1,"bbox":[302,565,196,32]}
+{"kind":"textbox","id":"sh/a5kr2xg3","slide":4,"name":"risk-body-1","text":"保持分量身份","textPreview":"保持分量身份","textChars":6,"textLines":1,"bbox":[302,603,196,32]}
+{"kind":"shape","id":"sh/v6tsv2xo","slide":4,"name":"risk-2","bbox":[535,550,220,105]}
+{"kind":"textbox","id":"sh/g36tgryd","slide":4,"name":"risk-title-2","text":"局部突跳","textPreview":"局部突跳","textChars":4,"textLines":1,"bbox":[547,565,196,32]}
+{"kind":"textbox","id":"sh/h4fa9wfy","slide":4,"name":"risk-body-2","text":"保护真实边界","textPreview":"保护真实边界","textChars":6,"textLines":1,"bbox":[547,603,196,32]}
+{"kind":"shape","id":"sh/p0batw72","slide":4,"name":"risk-3","bbox":[780,550,220,105]}
+{"kind":"textbox","id":"sh/oz29krqh","slide":4,"name":"risk-title-3","text":"低能量区","textPreview":"低能量区","textChars":4,"textLines":1,"bbox":[792,565,196,32]}
+{"kind":"textbox","id":"sh/3ytsrmpw","slide":4,"name":"risk-body-3","text":"抑制数值发散","textPreview":"抑制数值发散","textChars":6,"textLines":1,"bbox":[792,603,196,32]}
+{"kind":"chart","id":"ch/725kjil0","slide":4,"name":"","chartType":"bar","title":"IF MAE（越低越好）","bbox":[45,185,470,305]}
+{"kind":"table","id":"tb/vylcj6do","slide":4,"name":"","rows":6,"cols":3,"preview":"方案 | 重构 SNR/dB | 身份错误指标","bbox":[545,190,450,290]}
+{"kind":"notes","id":"nt/jyx0ra1s","slide":4,"text":"早期试验给出了一个重要反例：如果只优化逐点IF误差，激进门控的MAE和重构SNR都非常好，但身份错误指标显著上升。这意味着算法可能在两条轨迹接近或交叉时交换编号，用错误的身份对应换取较低的逐点误差。强保护虽然身份最稳，却几乎放弃了精修。因此后续目标必须同时包含精度、身份连续性、突跳保持和重构收益，而不能只看MAE。\n\n[Sources]\n- D:/signal analysis/stage2_iccd/reports/acmd_gated_residual_summary.md"}
+{"kind":"slide","id":"sl/i107q5of","slide":5,"title":"ACMD 已由串联模块演化为受门控候选","textShapes":4}
+{"kind":"textbox","id":"sh/qd0bahob","slide":5,"name":"inherited-title-replacement","text":"ACMD 已由串联模块演化为受门控候选","textPreview":"ACMD 已由串联模块演化为受门控候选","textChars":19,"textLines":1,"bbox":[24,0,866,82]}
+{"kind":"textbox","id":"sh/dgbulwnm","slide":5,"name":"inherited-subtitle-replacement","text":"安全化演进与五重准入","textPreview":"安全化演进与五重准入","textChars":10,"textLines":1,"bbox":[24,92,866,45]}
+{"kind":"shape","id":"sh/cf2tcr61","slide":5,"name":"header-red-rule","bbox":[24,83,992,0]}
+{"kind":"shape","id":"sh/z2tcnm5s","slide":5,"name":"header-blue-rule","bbox":[24,141,992,0]}
+{"kind":"shape","id":"sh/yhkbe1o7","slide":5,"name":"page-number-cover","bbox":[900,0,140,82]}
+{"kind":"textbox","id":"sh/l4bupwny","slide":5,"name":"page-number","text":"5/10","textPreview":"5/10","textChars":4,"textLines":1,"bbox":[934,10,78,26]}
+{"kind":"shape","id":"sh/032tgr6d","slide":5,"name":"footer-blue-rule","bbox":[24,698,992,0]}
+{"kind":"shape","id":"sh/m5kbi1oj","slide":5,"name":"figure-title-mask","bbox":[20,155,850,72]}
+{"kind":"textbox","id":"sh/w32dkbuh","slide":5,"name":"safety-takeaway","text":"正式定位：ACMD 是候选生成器；未通过安全门时，回退本身就是正确输出。","textPreview":"正式定位：ACMD 是候选生成器；未通过安全门时，回退本身就是正确输出。","textChars":36,"textLines":1,"bbox":[55,660,930,32]}
+{"kind":"image","id":"im/apobah8v","slide":5,"name":"","alt":"ACMD逐步接入与安全化演进科研图","bbox":[20,155,1000,500]}
+{"kind":"notes","id":"nt/i107q5of","slide":5,"text":"这张图概括了ACMD的安全化演进。第一步是纯物理更新，随后加入门控和残差；再针对近频、交叉与突跳分别加入小间隔保护、身份连续性检查和跳变掩膜。系统不再只有一个输出，而是保留原网络、纯ACMD和门控ACMD三路候选，由安全选择器比较。进入真实信号后还要通过五重安全门：领域准入、局部平均收益、最差窗口保护、全记录收益，以及脊线、粗糙度与身份一致性。任何关键条件不满足都回退网络输出。\n\n[Sources]\n- D:/signal analysis/stage2_iccd/reports/ppt_assets/acmd_progress_20260731/科研图1_ACMD逐步接入与安全化演进.png\n- D:/signal analysis/stage2_iccd/reports/ppt_assets/acmd_progress_20260731/科研图生成说明_20260731.md\n- D:/signal analysis/stage2_iccd/reports/acmd_safety_selector_summary.md"}
+{"kind":"slide","id":"sl/x8f69ofe","slide":6,"title":"合成验证表明：小幅增益可复现，但必须场景化选择","textShapes":13}
+{"kind":"textbox","id":"sh/lkrqp4ra","slide":6,"name":"inherited-title-replacement","text":"合成验证表明：小幅增益可复现，但必须场景化选择","textPreview":"合成验证表明：小幅增益可复现，但必须场景化选择","textChars":23,"textLines":1,"bbox":[24,0,866,82]}
+{"kind":"textbox","id":"sh/yhg7epsj","slide":6,"name":"inherited-subtitle-replacement","text":"平衡门控与 Safety Selector","textPreview":"平衡门控与 Safety Selector","textChars":21,"textLines":1,"bbox":[24,92,866,45]}
+{"kind":"shape","id":"sh/zi98nu94","slide":6,"name":"header-red-rule","bbox":[24,83,992,0]}
+{"kind":"shape","id":"sh/87ipkzal","slide":6,"name":"header-blue-rule","bbox":[24,141,992,0]}
+{"kind":"shape","id":"sh/98rqt4r6","slide":6,"name":"page-number-cover","bbox":[900,0,140,82]}
+{"kind":"textbox","id":"sh/ml07i9sv","slide":6,"name":"page-number","text":"6/10","textPreview":"6/10","textChars":4,"textLines":1,"bbox":[934,10,78,26]}
+{"kind":"shape","id":"sh/7m98ru9g","slide":6,"name":"footer-blue-rule","bbox":[24,698,992,0]}
+{"kind":"shape","id":"sh/oryp8fah","slide":6,"name":"synthetic-kpis","bbox":[45,185,310,300]}
+{"kind":"textbox","id":"sh/pc76hkr2","slide":6,"name":"metric-综合 IF MAE / Hz","text":"4.02 → 3.86","textPreview":"4.02 → 3.86","textChars":11,"textLines":1,"bbox":[68,205,265,62]}
+{"kind":"textbox","id":"sh/h4bupgn6","slide":6,"name":"metric-label-综合 IF MAE / Hz","text":"综合 IF MAE / Hz","textPreview":"综合 IF MAE / Hz","textChars":14,"textLines":1,"bbox":[68,265,265,44]}
+{"kind":"textbox","id":"sh/w32twb6l","slide":6,"name":"metric-重构 SNR / dB","text":"17.07 → 17.33","textPreview":"17.07 → 17.33","textChars":13,"textLines":1,"bbox":[68,310,265,62]}
+{"kind":"textbox","id":"sh/v2tcn650","slide":6,"name":"metric-label-重构 SNR / dB","text":"重构 SNR / dB","textPreview":"重构 SNR / dB","textChars":11,"textLines":1,"bbox":[68,370,265,44]}
+{"kind":"textbox","id":"sh/u1kbu1ov","slide":6,"name":"metric-候选选择准确率","text":"87.9%","textPreview":"87.9%","textChars":5,"textLines":1,"bbox":[68,415,265,62]}
+{"kind":"textbox","id":"sh/5svutgni","slide":6,"name":"metric-label-候选选择准确率","text":"候选选择准确率","textPreview":"候选选择准确率","textChars":7,"textLines":1,"bbox":[68,475,265,44]}
+{"kind":"shape","id":"sh/47mt0b6x","slide":6,"bbox":[395,211,600,0]}
+{"kind":"textbox","id":"sh/j6dcr65c","slide":6,"name":"section-受保护选择优于固定接管","text":"受保护选择优于固定接管","textPreview":"受保护选择优于固定接管","textChars":11,"textLines":1,"bbox":[395,180,600,31]}
+{"kind":"shape","id":"sh/twfux0ne","slide":6,"bbox":[45,551,940,0]}
+{"kind":"textbox","id":"sh/svmt4v6t","slide":6,"name":"section-安全代价不只包含 MAE","text":"安全代价不只包含 MAE","textPreview":"安全代价不只包含 MAE","textChars":12,"textLines":1,"bbox":[45,520,940,31]}
+{"kind":"textbox","id":"sh/cbe5g3ih","slide":6,"name":"safety-cost","text":"J_safe = E_IF + 0.75E_id + 0.25E_jump + 0.75R_gap","textPreview":"J_safe = E_IF + 0.75E_id + 0.25E_jump + 0.75R_gap","textChars":49,"textLines":1,"bbox":[82,558,600,56]}
+{"kind":"textbox","id":"sh/dcnm98zm","slide":6,"name":"safety-cost-notes","text":"身份异常与小间隔风险权重较高\n困难近频场景采用更保守阈值\n“平衡门控版本”替代内部版本号 P3.5","textPreview":"身份异常与小间隔风险权重较高 | 困难近频场景采用更保守阈值 | “平衡门控版本”替代内部版本号 P3.5","textChars":49,"textLines":3,"bbox":[700,550,285,115]}
+{"kind":"table","id":"tb/doji1k36","slide":6,"name":"","rows":4,"cols":4,"preview":"独立分布 | 固定门控 | 受保护选择 | MAE 改善","bbox":[405,225,580,235]}
+{"kind":"notes","id":"nt/x8f69ofe","slide":6,"text":"在合成场景中，平衡门控版本将综合IF MAE从4.02降到3.86 Hz，SNR从17.07提高到17.33 dB。单次增益并不大，但在多类场景上可重复。安全选择器的候选选择准确率为87.9%，在normal、hard和stress三类独立分布上都优于固定使用门控ACMD。这里P3.5只是研发过程中的版本代号，正式汇报统一称为平衡门控版本。安全代价同时惩罚身份异常、突跳带误差和小间隔风险，因此更符合物理分量追踪要求。\n\n[Sources]\n- D:/signal analysis/stage2_iccd/reports/acmd_gated_residual_summary.md\n- D:/signal analysis/stage2_iccd/reports/acmd_safety_selector_summary.md"}
+{"kind":"slide","id":"sl/gnmp4jqx","slide":7,"title":"实测数据1：总体重构较好，ACMD 仅在擦碰信号接管","textShapes":8}
+{"kind":"textbox","id":"sh/batcbq94","slide":7,"name":"inherited-title-replacement","text":"实测数据1：总体重构较好，ACMD 仅在擦碰信号接管","textPreview":"实测数据1：总体重构较好，ACMD 仅在擦碰信号接管","textChars":26,"textLines":1,"bbox":[24,0,866,82]}
+{"kind":"textbox","id":"sh/cb2tkvap","slide":7,"name":"inherited-subtitle-replacement","text":"六类信号结果与贡献边界","textPreview":"六类信号结果与贡献边界","textChars":11,"textLines":1,"bbox":[24,92,866,45]}
+{"kind":"shape","id":"sh/dcbud0ra","slide":7,"name":"header-red-rule","bbox":[24,83,992,0]}
+{"kind":"shape","id":"sh/ydkbm5sv","slide":7,"name":"header-blue-rule","bbox":[24,141,992,0]}
+{"kind":"shape","id":"sh/zedcfa9g","slide":7,"name":"page-number-cover","bbox":[900,0,140,82]}
+{"kind":"textbox","id":"sh/kzmdova1","slide":7,"name":"page-number","text":"7/10","textPreview":"7/10","textChars":4,"textLines":1,"bbox":[934,10,78,26]}
+{"kind":"shape","id":"sh/l0vuh0rm","slide":7,"name":"footer-blue-rule","bbox":[24,698,992,0]}
+{"kind":"shape","id":"sh/fi9c369c","slide":7,"name":"acmd-contribution","bbox":[45,525,450,120]}
+{"kind":"textbox","id":"sh/baxkjqlk","slide":7,"name":"acmd-contribution-title","text":"ACMD 直接贡献","textPreview":"ACMD 直接贡献","textChars":9,"textLines":1,"bbox":[65,540,180,32]}
+{"kind":"textbox","id":"sh/a9ojq5kz","slide":7,"name":"acmd-contribution-body","text":"仅转子擦碰的最终 IF 被 ACMD 修改","textPreview":"仅转子擦碰的最终 IF 被 ACMD 修改","textChars":21,"textLines":1,"bbox":[65,577,400,43]}
+{"kind":"shape","id":"sh/xcz2l03q","slide":7,"name":"system-contribution","bbox":[520,525,475,120]}
+{"kind":"textbox","id":"sh/cbq1sv25","slide":7,"name":"system-contribution-title","text":"整体系统贡献","textPreview":"整体系统贡献","textChars":6,"textLines":1,"bbox":[540,540,190,32]}
+{"kind":"textbox","id":"sh/n6x0fqlo","slide":7,"name":"system-contribution-body","text":"齿轮提升主要来自 K=1–6 专家、候选扩展与统一 ICCD 评价","textPreview":"齿轮提升主要来自 K=1–6 专家、候选扩展与统一 ICCD 评价","textChars":33,"textLines":1,"bbox":[540,575,425,50]}
+{"kind":"textbox","id":"sh/25ojml43","slide":7,"name":"snr-warning","text":"重构 SNR 证明波形拟合，不单独证明每条 IF 的物理身份。","textPreview":"重构 SNR 证明波形拟合，不单独证明每条 IF 的物理身份。","textChars":31,"textLines":1,"bbox":[65,654,900,30]}
+{"kind":"table","id":"tb/bm98jid4","slide":7,"name":"","rows":7,"cols":5,"preview":"实测信号 | 最终K/参考K | 最终SNR/dB | ACMD | 主要结论","bbox":[35,168,970,330]}
+{"kind":"notes","id":"nt/gnmp4jqx","slide":7,"text":"数据1共包含六类真实信号。总体看，转子擦碰、水下关机和蝙蝠回声的分量数与参考一致，重构SNR也较高；齿轮健康仍只输出一个分量，是弱高阶谐波漏检的典型短板。必须强调，只有转子擦碰通过了ACMD全部安全门，最终IF被ACMD改变。齿轮磨损和点蚀的提升主要来自active-count扩展到1至6、六槽位专家和统一ICCD候选评价，不能算作ACMD贡献。点蚀输出5而参考4，说明仍有轻微过计数。\n\n[Sources]\n- D:/signal analysis/stage2_iccd/runs/real_signal_validation_v2_1to6/report_zh.md\n- D:/signal analysis/stage2_iccd/runs/real_signal_validation_v2_1to6/optimization_report_zh.md"}
+{"kind":"slide","id":"sl/fu1gfa1s","slide":8,"title":"实测数据2推动五项优化，并实现已知样本 5/5 正确","textShapes":13}
+{"kind":"textbox","id":"sh/elkf2pg7","slide":8,"name":"inherited-title-replacement","text":"实测数据2推动五项优化，并实现已知样本 5/5 正确","textPreview":"实测数据2推动五项优化，并实现已知样本 5/5 正确","textChars":26,"textLines":1,"bbox":[24,0,866,82]}
+{"kind":"textbox","id":"sh/18byd4zy","slide":8,"name":"inherited-subtitle-replacement","text":"问题—优化—结果闭环","textPreview":"问题—优化—结果闭环","textChars":10,"textLines":1,"bbox":[24,92,866,45]}
+{"kind":"shape","id":"sh/g72x4zyd","slide":8,"name":"header-red-rule","bbox":[24,83,992,0]}
+{"kind":"shape","id":"sh/ri9g7uhw","slide":8,"name":"header-blue-rule","bbox":[24,141,992,0]}
+{"kind":"shape","id":"sh/6h0fypgb","slide":8,"name":"page-number-cover","bbox":[900,0,140,82]}
+{"kind":"textbox","id":"sh/tkby9kzm","slide":8,"name":"page-number","text":"8/10","textPreview":"8/10","textChars":4,"textLines":1,"bbox":[934,10,78,26]}
+{"kind":"shape","id":"sh/sjix0zy1","slide":8,"name":"footer-blue-rule","bbox":[24,698,992,0]}
+{"kind":"shape","id":"sh/je9g3ahk","slide":8,"name":"set2-col-0","bbox":[30,170,300,470]}
+{"kind":"shape","id":"sh/id0fu50z","slide":8,"name":"set2-col-1","bbox":[355,170,300,470]}
+{"kind":"shape","id":"sh/o7ydoret","slide":8,"name":"set2-col-2","bbox":[680,170,300,470]}
+{"kind":"textbox","id":"sh/98rehwve","slide":8,"name":"set2-problem-title","text":"初始问题","textPreview":"初始问题","textChars":4,"textLines":1,"bbox":[45,185,270,38]}
+{"kind":"textbox","id":"sh/m5gvmhwn","slide":8,"name":"set2-problems","text":"已知样本精确率仅 42.9%\n任意时长直接压缩到 1024 点\n短窗易饱和到 K=6\n五阶转子仅输出 2 个分量\n雷达实/虚分开，只得到无符号代理 IF","textPreview":"已知样本精确率仅 42.9% | 任意时长直接压缩到 1024 点 | 短窗易饱和到 K=6 | 五阶转子仅输出 2 个分量 | 雷达实/虚分开，只得到无符号代理 IF","textChars":76,"textLines":5,"bbox":[50,235,260,285]}
+{"kind":"textbox","id":"sh/n6pwfmd8","slide":8,"name":"set2-domain-reject","text":"雷达实部 ACMD 候选虽有约 +1.11 dB 局部收益，仍因领域不匹配被拒绝","textPreview":"雷达实部 ACMD 候选虽有约 +1.11 dB 局部收益，仍因领域不匹配被拒绝","textChars":40,"textLines":1,"bbox":[50,535,260,75]}
+{"kind":"textbox","id":"sh/0jydkreh","slide":8,"name":"set2-optimization-title","text":"五项优化","textPreview":"五项优化","textChars":4,"textLines":1,"bbox":[370,185,270,38]}
+{"kind":"textbox","id":"sh/1k7edwv2","slide":8,"name":"set2-optimizations","text":"频率循环数自适应入口\n跨窗匹配、持续性、谱能量与残差收益裁剪\nactive-count 1–6 定向重训与域外拒识\n雷达 I/Q 双通道有符号 IF\nACMD 增加领域、全记录与粗糙度约束","textPreview":"频率循环数自适应入口 | 跨窗匹配、持续性、谱能量与残差收益裁剪 | active-count 1–6 定向重训与域外拒识 | 雷达 I/Q 双通道有符号 IF | ACMD 增加领域、全记录与粗糙度约束","textChars":94,"textLines":5,"bbox":[375,235,260,355]}
+{"kind":"textbox","id":"sh/ehgvihwr","slide":8,"name":"set2-result-title","text":"优化后结果","textPreview":"优化后结果","textChars":5,"textLines":1,"bbox":[695,185,270,38]}
+{"kind":"textbox","id":"sh/kfixwbe1","slide":8,"name":"set2-five-of-five","text":"5/5","textPreview":"5/5","textChars":3,"textLines":1,"bbox":[700,490,120,58]}
+{"kind":"textbox","id":"sh/lgbepgvm","slide":8,"name":"set2-five-label","text":"分量数正确","textPreview":"分量数正确","textChars":5,"textLines":1,"bbox":[700,543,120,28]}
+{"kind":"textbox","id":"sh/tw7e9gnq","slide":8,"name":"radar-metrics","text":"雷达：稳定段 MAE ↓31.0%\n交叉段 MAE ↓36.1%\n身份抖动 RMS ↓55.3%","textPreview":"雷达：稳定段 MAE ↓31.0% | 交叉段 MAE ↓36.1% | 身份抖动 RMS ↓55.3%","textChars":48,"textLines":3,"bbox":[825,492,145,105]}
+{"kind":"textbox","id":"sh/svydgb65","slide":8,"name":"set2-snr-note","text":"注意：优化前 3.00 dB 与优化后 1.73 dB 来自不同源空间评估器，不能直接比较。","textPreview":"注意：优化前 3.00 dB 与优化后 1.73 dB 来自不同源空间评估器，不能直接比较。","textChars":46,"textLines":1,"bbox":[70,650,900,30]}
+{"kind":"table","id":"tb/4rix8bm5","slide":8,"name":"","rows":6,"cols":3,"preview":"已知样本 | 参考K | 输出K","bbox":[697,235,265,245]}
+{"kind":"notes","id":"nt/fu1gfa1s","slide":8,"text":"数据2首先暴露了输入尺度、跨窗一致性和雷达物理表示三个系统性问题。任意时长压到1024点破坏了有效频率循环数；短窗虽然重构SNR高，却容易全部判成K等于6；雷达实部和虚部分开处理无法恢复正负多普勒。对应地，我们落地了频率循环自适应、跨窗联合裁剪、active-count定向重训、I/Q有符号IF和ACMD五重安全门。优化后五个有明确参考分量数的样本全部正确，雷达交叉附近的身份抖动明显下降。ACMD在本组没有最终接管，这是领域安全门按设计工作的结果。\n\n[Sources]\n- D:/signal analysis/stage2_iccd/runs/real_signal_set2_validation_v1/report_zh.md\n- D:/signal analysis/stage2_iccd/runs/adaptive_set2_v6_gated_known/report_zh.md\n- D:/signal analysis/stage2_iccd/reports/active与雷达身份优化_盲测总结_20260730.md"}
+{"kind":"slide","id":"sl/udsvah03","slide":9,"title":"当前系统以自适应入口、物理候选和安全回退形成闭环","textShapes":4}
+{"kind":"textbox","id":"sh/eponml43","slide":9,"name":"inherited-title-replacement","text":"当前系统以自适应入口、物理候选和安全回退形成闭环","textPreview":"当前系统以自适应入口、物理候选和安全回退形成闭环","textChars":24,"textLines":1,"bbox":[24,0,866,82]}
+{"kind":"textbox","id":"sh/1cfmhgne","slide":9,"name":"inherited-subtitle-replacement","text":"完整架构、当前优势与边界","textPreview":"完整架构、当前优势与边界","textChars":12,"textLines":1,"bbox":[24,92,866,45]}
+{"kind":"shape","id":"sh/0b65obm9","slide":9,"name":"header-red-rule","bbox":[24,83,992,0]}
+{"kind":"shape","id":"sh/nex4jq5k","slide":9,"name":"header-blue-rule","bbox":[24,141,992,0]}
+{"kind":"shape","id":"sh/mdonql4z","slide":9,"name":"page-number-cover","bbox":[900,0,140,82]}
+{"kind":"textbox","id":"sh/9gzml0nq","slide":9,"name":"page-number","text":"9/10","textPreview":"9/10","textChars":4,"textLines":1,"bbox":[934,10,78,26]}
+{"kind":"shape","id":"sh/ofq5svm5","slide":9,"name":"footer-blue-rule","bbox":[24,698,992,0]}
+{"kind":"shape","id":"sh/ah8nu54b","slide":9,"name":"figure-title-mask","bbox":[20,155,850,72]}
+{"kind":"textbox","id":"sh/oza1gfyh","slide":9,"name":"system-summary","text":"优势：多领域输入、物理可解释、支持 K=1–6、可拒识、可回退；边界：K=2–5 混淆、齿轮弱阶次与雷达交叉身份。","textPreview":"优势：多领域输入、物理可解释、支持 K=1–6、可拒识、可回退；边界：K=2–5 混淆、齿轮弱阶次与雷达交叉身份。","textChars":57,"textLines":1,"bbox":[40,660,960,32]}
+{"kind":"image","id":"im/ytkjutwz","slide":9,"name":"","alt":"当前完整系统与优化闭环科研图","bbox":[20,155,1000,500]}
+{"kind":"notes","id":"nt/udsvah03","slide":9,"text":"当前完整系统已经形成两类入口：机械振动、水声和其他单通道信号先经过时频表示与频率循环自适应；复数雷达I/Q进入有符号IF专用分支。随后由active-count通用模型和中间分量专家共同决定K值，经过专家IF、可微ICCD、ACMD候选、跨窗匹配和全记录安全评价。系统优势是数据驱动与物理模型互补，并具有域外拒识和安全回退。当前边界主要是困难盲测中的K等于2至5混淆、齿轮弱高阶分量和雷达交叉邻域身份稳定性。\n\n[Sources]\n- D:/signal analysis/stage2_iccd/reports/ppt_assets/acmd_progress_20260731/科研图2_当前完整系统与优化闭环.png\n- D:/signal analysis/stage2_iccd/reports/ppt_assets/acmd_progress_20260731/科研图生成说明_20260731.md\n- D:/signal analysis/stage2_iccd/reports/五项优化实施与实测验证_20260730.md\n- D:/signal analysis/stage2_iccd/reports/active与雷达身份优化_盲测总结_20260730.md"}
+{"kind":"slide","id":"sl/m90b6t0r","slide":10,"title":"下一阶段应以冻结方案开展第三组独立盲测","textShapes":8}
+{"kind":"textbox","id":"sh/q9sn69kb","slide":10,"name":"inherited-title-replacement","text":"下一阶段应以冻结方案开展第三组独立盲测","textPreview":"下一阶段应以冻结方案开展第三组独立盲测","textChars":19,"textLines":1,"bbox":[24,0,866,82]}
+{"kind":"textbox","id":"sh/xc3mho32","slide":10,"name":"inherited-subtitle-replacement","text":"阶段结论与优化优先级","textPreview":"阶段结论与优化优先级","textChars":10,"textLines":1,"bbox":[24,92,866,45]}
+{"kind":"shape","id":"sh/cbu58j2h","slide":10,"name":"header-red-rule","bbox":[24,83,992,0]}
+{"kind":"shape","id":"sh/zelojyl8","slide":10,"name":"header-blue-rule","bbox":[24,141,992,0]}
+{"kind":"shape","id":"sh/ydcnatkn","slide":10,"name":"page-number-cover","bbox":[900,0,140,82]}
+{"kind":"textbox","id":"sh/l036l83y","slide":10,"name":"page-number","text":"10/10","textPreview":"10/10","textChars":5,"textLines":1,"bbox":[934,10,78,26]}
+{"kind":"shape","id":"sh/kzu5c32t","slide":10,"name":"footer-blue-rule","bbox":[24,698,992,0]}
+{"kind":"shape","id":"sh/725onyl4","slide":10,"bbox":[45,206,445,0]}
+{"kind":"textbox","id":"sh/m1cnetkj","slide":10,"name":"section-阶段结论","text":"阶段结论","textPreview":"阶段结论","textChars":4,"textLines":1,"bbox":[45,175,445,31]}
+{"kind":"textbox","id":"sh/s7yt4b21","slide":10,"name":"conclusions","text":"ACMD 已完成从物理后处理到五重准入的逐步安全化\n数据1整体重构较好，仅擦碰信号由 ACMD 接管\n数据2促成五项优化，已知样本达到 5/5 正确\n最佳结合方式是并联候选 + 安全选择 + 原结果回退","textPreview":"ACMD 已完成从物理后处理到五重准入的逐步安全化 | 数据1整体重构较好，仅擦碰信号由 ACMD 接管 | 数据2促成五项优化，已知样本达到 5/5 正确 | 最佳结合方式是并联候选 + 安全选择 + 原结果回退","textChars":101,"textLines":4,"bbox":[55,225,420,300]}
+{"kind":"shape","id":"sh/d87uxg3m","slide":10,"bbox":[550,206,445,0]}
+{"kind":"textbox","id":"sh/q5gb21kb","slide":10,"name":"section-下一步优先级","text":"下一步优先级","textPreview":"下一步优先级","textChars":6,"textLines":1,"bbox":[550,175,445,31]}
+{"kind":"textbox","id":"sh/r6pcv6lw","slide":10,"name":"next-priorities","text":"1  冻结当前阈值，开展第三组独立盲测\n2  优化 K=2–5 混淆，保留 v3 对 K=1/6 与 OOD 的守门\n3  强化雷达身份保持，加入跨交叉对比与复数域约束\n4  建设真实 ACMD 准入集，覆盖近频、突跳、低能量和域错配","textPreview":"1  冻结当前阈值，开展第三组独立盲测 | 2  优化 K=2–5 混淆，保留 v3 对 K=1/6 与 OOD 的守门 | 3  强化雷达身份保持，加入跨交叉对比与复数域约束 | 4  建设真实 ACMD 准入集，覆盖近频、突跳、低能量和域错配","textChars":117,"textLines":4,"bbox":[560,225,420,320]}
+{"kind":"shape","id":"sh/0bit8b2d","slide":10,"name":"final-takeaway-box","bbox":[80,565,880,86]}
+{"kind":"textbox","id":"sh/1cru1g3y","slide":10,"name":"final-takeaway","text":"当前成果已从“能否重构”推进到“分量存在性、身份连续性与跨域置信度是否可靠”。","textPreview":"当前成果已从“能否重构”推进到“分量存在性、身份连续性与跨域置信度是否可靠”。","textChars":39,"textLines":1,"bbox":[105,580,830,56]}
+{"kind":"notes","id":"nt/m90b6t0r","slide":10,"text":"阶段性结论可以归纳为四点。第一，ACMD已经完成从直接串联到受控候选的安全化；第二，数据1证明当前重构主干已经比较有效，但真实ACMD接管仍然非常克制；第三，数据2推动了输入尺度、跨窗、分量数和雷达表示的系统升级；第四，ACMD最合适的结合方式是并联候选、安全选择和回退。下一步不再边测边调，而是冻结当前阈值，用独立第三组数据进行盲测，同时继续优化K等于2至5混淆和雷达交叉身份。\n\n[Sources]\n- D:/signal analysis/stage2_iccd/reports/ACMD至当前成果汇报文本_20260731.md\n- D:/signal analysis/stage2_iccd/reports/active与雷达身份优化_盲测总结_20260730.md"}

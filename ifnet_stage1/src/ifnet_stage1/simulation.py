@@ -31,6 +31,7 @@ class SimConfig:
     scenario_weights: dict[str, float] | None = None
     noise_types: dict[str, float] | None = None
     scenario_params: dict[str, dict] | None = None
+    amplitude_params: dict | None = None
     active_components: object = None
 
 
@@ -85,7 +86,7 @@ class ChirpSimulator:
             active_count = self._active_count()
             if_hz = self._make_if_curves(scenario)
             metadata = getattr(self, "_last_metadata", {})
-            amps = self._make_amplitudes(active_count)
+            amps = self._make_amplitudes(active_count, scenario=scenario)
             comps = self._render_components(if_hz, amps)
             clean_sig = comps.sum(dim=0)
             noisy = self._add_noise(clean_sig, noise_name)
@@ -256,6 +257,115 @@ class ChirpSimulator:
             curves.append(fc + 90.0 + self._rand(-50.0, 50.0) * self.u)
         return torch.stack(curves)
 
+    def _scenario_harmonic_order(self) -> torch.Tensor:
+        """Run-up/run-down order tracks with an approximately harmonic structure."""
+
+        params = self._scenario_params("harmonic_order")
+        base = self._rand_range(params, "base_hz", 52.0, 68.0)
+        z = self.u - 0.5
+        fundamental = (
+            base
+            + self._rand_range(params, "slope_hz", -16.0, 16.0) * z
+            + self._rand_range(params, "curvature_hz", -8.0, 8.0) * z.pow(2)
+            + self._rand_range(params, "modulation_hz", 0.5, 2.5)
+            * torch.sin(2.0 * torch.pi * self._rand_range(params, "modulation_cycles", 0.3, 1.1) * self.u)
+        )
+        jitter = self._rand_range(params, "order_jitter_hz", 0.0, 1.2)
+        curves = []
+        for order in range(1, self.cfg.num_components + 1):
+            local = self._rand(-jitter, jitter) if jitter > 0 else 0.0
+            curves.append(order * fundamental + local)
+        return torch.stack(curves)
+
+    def _scenario_weak_harmonic(self) -> torch.Tensor:
+        """Harmonic IF geometry paired with weak high-order amplitudes."""
+
+        params = dict(self._scenario_params("harmonic_order"))
+        params.update(self._scenario_params("weak_harmonic"))
+        base = self._rand_range(params, "base_hz", 52.0, 68.0)
+        z = self.u - 0.5
+        fundamental = (
+            base
+            + self._rand_range(params, "slope_hz", -14.0, 14.0) * z
+            + self._rand_range(params, "curvature_hz", -7.0, 7.0) * z.pow(2)
+        )
+        return torch.stack([order * fundamental for order in range(1, self.cfg.num_components + 1)])
+
+    def _scenario_close_order(self) -> torch.Tensor:
+        """Closely spaced order/sideband tracks used by the gear specialist."""
+
+        params = self._scenario_params("close_order")
+        center = self._rand_range(params, "center_hz", 95.0, 300.0)
+        gap = self._rand_range(params, "gap_hz", 4.0, 14.0)
+        z = self.u - 0.5
+        common = (
+            center
+            + self._rand_range(params, "slope_hz", -22.0, 22.0) * z
+            + self._rand_range(params, "modulation_hz", 1.0, 6.0)
+            * torch.sin(2.0 * torch.pi * self._rand_range(params, "modulation_cycles", 0.35, 1.3) * self.u)
+        )
+        center_index = 0.5 * (self.cfg.num_components - 1)
+        curves = [
+            common + (idx - center_index) * gap + self._rand(-0.6, 0.6)
+            for idx in range(self.cfg.num_components)
+        ]
+        return torch.stack(curves)
+
+    def _scenario_acoustic_multitone(self) -> torch.Tensor:
+        """High-cycle acoustic ridges after adaptive-window normalization."""
+
+        params = self._scenario_params("acoustic_multitone")
+        q = self.cfg.num_components
+        low = self._rand_range(params, "low_hz", 85.0, 150.0)
+        high = self._rand_range(params, "high_hz", 330.0, 425.0)
+        centers = torch.linspace(low, high, q)
+        curves = []
+        for idx, center in enumerate(centers):
+            depth = self._rand_range(params, "depth_hz", 8.0, 38.0)
+            rate = self._rand_range(params, "rate_cycles", 0.6, 3.2)
+            phase = self._rand(0.0, 2.0 * torch.pi)
+            trend = self._rand_range(params, "trend_hz", -35.0, 35.0) * (self.u - 0.5)
+            curves.append(center + trend + depth * torch.sin(2.0 * torch.pi * rate * self.u + phase + idx))
+        return torch.stack(curves)
+
+    def _scenario_interleaved_crossing(self) -> torch.Tensor:
+        """Several close/crossing tracks for difficult K=4–6 counting."""
+
+        params = self._scenario_params("interleaved_crossing")
+        q = self.cfg.num_components
+        low = self._rand_range(params, "low_hz", 60.0, 115.0)
+        high = self._rand_range(params, "high_hz", 330.0, 420.0)
+        curves = []
+        for idx in range(q):
+            direction = 1.0 if idx % 2 == 0 else -1.0
+            start = low + (idx // 2) * self._rand_range(params, "gap_hz", 8.0, 22.0)
+            end = high - (idx // 2) * self._rand_range(params, "gap_hz", 8.0, 22.0)
+            if direction < 0:
+                start, end = end, start
+            wiggle = self._rand_range(params, "wiggle_hz", 2.0, 14.0) * torch.sin(
+                2.0 * torch.pi * self._rand_range(params, "wiggle_cycles", 0.5, 1.8) * self.u
+                + self._rand(0.0, 2.0 * torch.pi)
+            )
+            curves.append(start + (end - start) * self.u + wiggle)
+        return torch.stack(curves)
+
+    def _scenario_intermittent_weak(self) -> torch.Tensor:
+        """Weak components with time-localized envelopes and close IF gaps."""
+
+        params = self._scenario_params("intermittent_weak")
+        center = self._rand_range(params, "center_hz", 100.0, 310.0)
+        gap = self._rand_range(params, "gap_hz", 5.0, 18.0)
+        common = center + self._rand_range(params, "slope_hz", -45.0, 45.0) * (self.u - 0.5)
+        return torch.stack(
+            [
+                common
+                + (idx - 0.5 * (self.cfg.num_components - 1)) * gap
+                + self._rand_range(params, "modulation_hz", 0.0, 5.0)
+                * torch.sin(2.0 * torch.pi * self._rand_range(params, "modulation_cycles", 0.5, 2.0) * self.u)
+                for idx in range(self.cfg.num_components)
+            ]
+        )
+
     def _short_overlap_curves(self) -> torch.Tensor:
         c = self._rand(0.35, 0.65)
         half_width = self._rand(0.045, 0.09)
@@ -274,16 +384,28 @@ class ChirpSimulator:
             curves.append(common + 100.0 + self._rand(-25.0, 25.0) * self.u)
         return torch.stack(curves)
 
-    def _make_amplitudes(self, active_count: int | None = None) -> torch.Tensor:
+    def _make_amplitudes(self, active_count: int | None = None, scenario: str | None = None) -> torch.Tensor:
         amps = []
         active_count = self.cfg.num_components if active_count is None else int(active_count)
+        global_params = dict(self.cfg.amplitude_params or {})
+        scenario_params = self._scenario_params(str(scenario)) if scenario else {}
+        drop_range = scenario_params.get("amplitude_drop_db", global_params.get("secondary_drop_db", [0.0, 12.0]))
+        weak_range = scenario_params.get("weak_drop_db", global_params.get("weak_drop_db", [14.0, 30.0]))
+        weak_probability = float(
+            scenario_params.get("weak_component_probability", global_params.get("weak_component_probability", 0.0))
+        )
         for i in range(self.cfg.num_components):
             if i >= active_count:
                 amps.append(torch.zeros_like(self.u))
                 continue
             base = self._rand(0.55, 1.15)
             if i > 0:
-                db_drop = self._rand(0.0, 12.0)
+                use_weak = self._rand(0.0, 1.0) < weak_probability
+                selected_range = weak_range if use_weak else drop_range
+                if isinstance(selected_range, (list, tuple)) and len(selected_range) == 2:
+                    db_drop = self._rand(float(selected_range[0]), float(selected_range[1]))
+                else:
+                    db_drop = float(selected_range)
                 base = base * float(10.0 ** (-db_drop / 20.0))
             mod_depth = self._rand(0.04, 0.28)
             rate = self._rand(0.3, 2.0)
@@ -418,5 +540,6 @@ def sim_config_from_dict(data: dict) -> SimConfig:
         scenario_weights=dict(data.get("scenario_weights", {name: 1.0 for name in SCENARIOS})),
         noise_types=dict(data.get("noise_types", {"white": 1.0})),
         scenario_params=dict(data.get("scenario_params", {})),
+        amplitude_params=dict(data.get("amplitude_params", {})),
         active_components=data.get("active_components"),
     )

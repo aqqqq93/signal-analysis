@@ -14,7 +14,12 @@ from tqdm import trange
 from ifnet_stage1.config import choose_device, load_config
 from ifnet_stage1.simulation import ChirpSimulator, sim_config_from_dict
 
-from .candidates import FrozenIFNetCandidateProvider, OraclePerturbedCandidateProvider, STFTPeakCandidateProvider
+from .candidates import (
+    FrozenIFNetCandidateProvider,
+    GearOrderCandidateProvider,
+    OraclePerturbedCandidateProvider,
+    STFTPeakCandidateProvider,
+)
 from .differentiable_iccd import iccd_config_from_dict
 from .losses import (
     candidate_entropy,
@@ -26,6 +31,7 @@ from .losses import (
     if_smoothness,
     if_third_derivative,
     min_gap_barrier,
+    optimal_assignment_columns,
     reconstruction_snr_db,
     sinusoidal_curvature_consistency,
 )
@@ -194,6 +200,22 @@ def make_candidate_provider(init_cfg: dict[str, Any], device: torch.device, seed
             alt_smooth_kernel=int(init_cfg.get("alt_smooth_kernel", 61)),
             device=device,
         )
+    if mode == "gear_order_ridges":
+        return GearOrderCandidateProvider(
+            num_components=int(init_cfg.get("num_components", init_cfg.get("q", 6))),
+            num_candidates=int(init_cfg.get("num_candidates", 3)),
+            fs=float(init_cfg.get("fs", 1024.0)),
+            n_fft=int(init_cfg.get("n_fft", 512)),
+            win_length=int(init_cfg.get("win_length", 256)),
+            hop_length=int(init_cfg.get("hop_length", 4)),
+            freq_min=float(init_cfg.get("freq_min", 35.0)),
+            freq_max=float(init_cfg.get("freq_max", 430.0)),
+            min_gap_hz=float(init_cfg.get("min_gap_hz", 4.0)),
+            centroid_radius=int(init_cfg.get("centroid_radius", 2)),
+            smooth_kernel=int(init_cfg.get("smooth_kernel", 31)),
+            alt_smooth_kernel=int(init_cfg.get("alt_smooth_kernel", 61)),
+            device=device,
+        )
     raise ValueError(f"Unknown init.mode: {mode}")
 
 
@@ -332,12 +354,19 @@ def masked_permutation_l1(pred_if: torch.Tensor, target_if: torch.Tensor, active
         active_mask = torch.ones((bsz, q), device=pred_if.device, dtype=pred_if.dtype)
     else:
         active_mask = active_mask.to(device=pred_if.device, dtype=pred_if.dtype)
-    perms = list(itertools.permutations(range(q)))
-    rows = torch.arange(q, device=pred_if.device)
-    costs = []
     component_cost = torch.empty((bsz, q, q), device=pred_if.device, dtype=pred_if.dtype)
     for pred_idx in range(q):
         component_cost[:, pred_idx, :] = (pred_if[:, pred_idx : pred_idx + 1] - target_if).abs().mean(dim=-1)
+    if q > 4:
+        active_denom = active_mask.sum(dim=1).clamp_min(1.0)
+        assignment_cost = component_cost * active_mask[:, None, :] / active_denom[:, None, None]
+        columns = optimal_assignment_columns(assignment_cost)
+        matched = component_cost.gather(2, columns.unsqueeze(-1)).squeeze(-1)
+        matched_mask = active_mask.gather(1, columns)
+        return ((matched * matched_mask).sum(dim=1) / matched_mask.sum(dim=1).clamp_min(1.0)).mean()
+    perms = list(itertools.permutations(range(q)))
+    rows = torch.arange(q, device=pred_if.device)
+    costs = []
     for perm in perms:
         perm_tensor = torch.tensor(perm, device=pred_if.device)
         matched = component_cost[:, rows, perm_tensor]

@@ -136,10 +136,14 @@ def main() -> None:
                 batch=batch,
                 old_if=old_out["refined_if_hz"],
                 new_if=new_out["refined_if_hz"],
+                old_reconstruction=old_out["reconstruction"],
+                new_reconstruction=new_out["reconstruction"],
                 image_path=image,
                 title=f"{scenario} | active={active}",
                 old_mae=old_metrics["if_mae_hz"],
                 new_mae=new_metrics["if_mae_hz"],
+                old_snr=old_metrics["rec_snr_db"],
+                new_snr=new_metrics["rec_snr_db"],
                 route=route,
                 fs=sim_cfg.fs,
                 freq_max=sim_cfg.freq_max,
@@ -207,15 +211,22 @@ def save_comparison_plot(
     batch: dict[str, Any],
     old_if: torch.Tensor,
     new_if: torch.Tensor,
+    old_reconstruction: torch.Tensor,
+    new_reconstruction: torch.Tensor,
     image_path: Path,
     title: str,
     old_mae: float,
     new_mae: float,
+    old_snr: float,
+    new_snr: float,
     route: dict[str, float],
     fs: float,
     freq_max: float,
 ) -> None:
     signal = batch["signal"][0].detach().cpu()
+    clean = batch["clean"][0].detach().cpu()
+    old_rec = old_reconstruction[0].detach().cpu()
+    new_rec = new_reconstruction[0].detach().cpu()
     target = batch["if_hz"][0].detach().cpu()
     active_mask = batch["active_mask"][0].detach().cpu()
     old_aligned = align_prediction(old_if[0].detach().cpu(), target, active_mask)
@@ -223,10 +234,10 @@ def save_comparison_plot(
     spec, freq, frame_times = spectrogram_for_plot(signal, fs)
     sample_times = np.arange(target.shape[-1]) / fs
 
-    fig, axes = plt.subplots(1, 2, figsize=(12.8, 4.6), sharex=True, sharey=True, constrained_layout=True)
+    fig, axes = plt.subplots(2, 2, figsize=(13.2, 7.2), constrained_layout=True)
     for ax, pred, label, mae, color in (
-        (axes[0], old_aligned, "old generic Stage2", old_mae, "#4da3ff"),
-        (axes[1], new_aligned, "new active-routed Stage2", new_mae, "#ffcc33"),
+        (axes[0, 0], old_aligned, "old generic Stage2", old_mae, "#4da3ff"),
+        (axes[0, 1], new_aligned, "new active-routed Stage2", new_mae, "#ffcc33"),
     ):
         ax.imshow(
             spec,
@@ -243,8 +254,22 @@ def save_comparison_plot(
         ax.set_xlabel("Time (s)")
         ax.grid(alpha=0.16, linewidth=0.6)
         ax.set_ylim(0.0, freq_max + 80.0)
-    axes[0].set_ylabel("Frequency (Hz)")
-    axes[1].legend(loc="upper right", fontsize=8)
+    axes[0, 0].set_ylabel("Frequency (Hz)")
+    axes[0, 1].legend(loc="upper right", fontsize=8)
+    for ax, rec, label, snr, color in (
+        (axes[1, 0], old_rec, "old reconstruction", old_snr, "#4da3ff"),
+        (axes[1, 1], new_rec, "new reconstruction", new_snr, "#ffcc33"),
+    ):
+        ax.plot(sample_times, signal.numpy(), color="#64748b", linewidth=0.75, alpha=0.55, label="noisy input")
+        ax.plot(sample_times, clean.numpy(), color="#16a34a", linewidth=1.0, alpha=0.86, label="clean signal")
+        ax.plot(sample_times, rec.numpy(), color=color, linewidth=0.95, linestyle="--", label="reconstruction")
+        residual = clean.numpy() - rec.numpy()
+        ax.plot(sample_times, residual, color="#ef4444", linewidth=0.65, alpha=0.55, label="clean - rec")
+        ax.set_title(f"{label}\nRec SNR={snr:.2f} dB")
+        ax.set_xlabel("Time (s)")
+        ax.set_ylabel("Amplitude")
+        ax.grid(alpha=0.18, linewidth=0.6)
+    axes[1, 1].legend(loc="upper right", fontsize=8)
     route_text = (
         f"route: pred={int(route['route_pred_active'])}, true={int(route['route_true_active'])}, "
         f"conf={route['route_confidence']:.3f}"

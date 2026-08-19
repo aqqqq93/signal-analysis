@@ -62,7 +62,9 @@ def evaluate_checkpoint(
         sim_data = dict(cfg["data"])
         if data_overrides:
             sim_data.update(data_overrides)
-        sim_data["scenario_weights"] = {name: (1.0 if name == scenario else 0.0) for name in SCENARIOS}
+        configured = list(dict(sim_data.get("scenario_weights", {})).keys())
+        scenario_names = tuple(dict.fromkeys([*SCENARIOS, *configured, scenario]))
+        sim_data["scenario_weights"] = {name: (1.0 if name == scenario else 0.0) for name in scenario_names}
         sim_cfg = sim_config_from_dict(sim_data)
         simulator = ChirpSimulator(sim_cfg, seed=int(cfg.get("seed", 0)) + 1009 + len(rows))
         metric_rows = []

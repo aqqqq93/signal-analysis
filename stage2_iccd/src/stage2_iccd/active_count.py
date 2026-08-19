@@ -24,6 +24,7 @@ class ActiveCountConfig:
     use_peak_features: bool = False
     peak_feature_dim: int = 8
     aux_hidden: int = 40
+    include_reject_class: bool = False
 
 
 def active_count_config_from_dict(data: dict | None) -> ActiveCountConfig:
@@ -38,15 +39,20 @@ def active_count_config_from_dict(data: dict | None) -> ActiveCountConfig:
         use_peak_features=bool(data.get("use_peak_features", False)),
         peak_feature_dim=int(data.get("peak_feature_dim", 8)),
         aux_hidden=int(data.get("aux_hidden", 40)),
+        include_reject_class=bool(data.get("include_reject_class", False)),
     )
 
 
-def active_count_names(num_classes: int) -> tuple[str, ...]:
+def active_count_names(num_classes: int, include_reject_class: bool = False) -> tuple[str, ...]:
+    if include_reject_class:
+        if int(num_classes) < 2:
+            raise ValueError("A reject-aware active-count head needs at least two classes.")
+        return ("reject",) + tuple(f"active_{idx}" for idx in range(1, int(num_classes)))
     return tuple(f"active_{idx}" for idx in range(1, int(num_classes) + 1))
 
 
 class ActiveCountClassifier(nn.Module):
-    """Classify whether the mixture has one or two active components."""
+    """Classify the number of active components represented by the head."""
 
     def __init__(self, in_channels: int, cfg: ActiveCountConfig, num_classes: int = 2):
         super().__init__()
@@ -98,11 +104,15 @@ class ActiveCountClassifier(nn.Module):
         return self.classifier(pooled)
 
 
-def active_count_labels(active_mask: torch.Tensor, num_classes: int | None = None) -> torch.Tensor:
+def active_count_labels(
+    active_mask: torch.Tensor,
+    num_classes: int | None = None,
+    include_reject_class: bool = False,
+) -> torch.Tensor:
     if num_classes is None:
         num_classes = len(ACTIVE_COUNT_NAMES)
     counts = active_mask.to(dtype=torch.float32).sum(dim=1).round().long()
-    labels = counts - 1
+    labels = counts if include_reject_class else counts - 1
     return labels.clamp(0, int(num_classes) - 1)
 
 
@@ -114,8 +124,11 @@ def active_count_metrics(logits: torch.Tensor, labels: torch.Tensor, names: tupl
     margin = top2[:, 0] - top2[:, 1] if top2.shape[1] > 1 else torch.ones_like(top2[:, 0])
     metrics = {
         "accuracy": float((pred == labels).float().mean().detach().cpu()),
+        "within_one_accuracy": float(((pred - labels).abs() <= 1).float().mean().detach().cpu()),
+        "count_mae": float((pred - labels).abs().float().mean().detach().cpu()),
         "confidence": float(top2[:, 0].mean().detach().cpu()),
         "margin": float(margin.mean().detach().cpu()),
+        "ece": expected_calibration_error(probs, labels),
     }
     for idx, name in enumerate(names):
         mask = labels == idx
@@ -125,7 +138,37 @@ def active_count_metrics(logits: torch.Tensor, labels: torch.Tensor, names: tupl
         else:
             metrics[f"{name}_accuracy"] = float("nan")
             metrics[f"{name}_count"] = 0.0
+    if names and names[0] == "reject":
+        truth_reject = labels == 0
+        pred_reject = pred == 0
+        tp = (truth_reject & pred_reject).float().sum()
+        metrics["reject_precision"] = float(
+            (tp / pred_reject.float().sum().clamp_min(1.0)).detach().cpu()
+        )
+        metrics["reject_recall"] = float(
+            (tp / truth_reject.float().sum().clamp_min(1.0)).detach().cpu()
+        )
     return metrics
+
+
+def expected_calibration_error(
+    probs: torch.Tensor,
+    labels: torch.Tensor,
+    bins: int = 10,
+) -> float:
+    confidence, pred = probs.max(dim=1)
+    correct = (pred == labels).to(probs.dtype)
+    error = probs.new_tensor(0.0)
+    edges = torch.linspace(0.0, 1.0, bins + 1, device=probs.device, dtype=probs.dtype)
+    for idx in range(bins):
+        lower = edges[idx]
+        upper = edges[idx + 1]
+        mask = (confidence > lower) & (confidence <= upper)
+        if bool(mask.any()):
+            error = error + mask.float().mean() * (
+                confidence[mask].mean() - correct[mask].mean()
+            ).abs()
+    return float(error.detach().cpu())
 
 
 def compute_peak_count_features(features: torch.Tensor, feature_dim: int = 8) -> torch.Tensor:
@@ -133,12 +176,12 @@ def compute_peak_count_features(features: torch.Tensor, feature_dim: int = 8) ->
         raise ValueError(f"Expected features [B, C, F, T], got {tuple(features.shape)}")
     ridge_map = features.mean(dim=1)
     probs = torch.softmax(ridge_map / 0.35, dim=1)
-    top_values = probs.topk(k=min(4, probs.shape[1]), dim=1).values
-    if top_values.shape[1] < 4:
-        pad = top_values.new_zeros((top_values.shape[0], 4 - top_values.shape[1], top_values.shape[2]))
+    top_values = probs.topk(k=min(6, probs.shape[1]), dim=1).values
+    if top_values.shape[1] < 6:
+        pad = top_values.new_zeros((top_values.shape[0], 6 - top_values.shape[1], top_values.shape[2]))
         top_values = torch.cat([top_values, pad], dim=1)
     ratios = top_values[:, 1:] / top_values[:, :1].clamp_min(1.0e-6)
-    peak_counts = torch.stack(
+    legacy_features = torch.stack(
         [
             (ratios[:, 0] > 0.55).float().mean(dim=1),
             (ratios[:, 1] > 0.45).float().mean(dim=1),
@@ -151,6 +194,20 @@ def compute_peak_count_features(features: torch.Tensor, feature_dim: int = 8) ->
         ],
         dim=1,
     )
+    extended_features = torch.stack(
+        [
+            (ratios[:, 3] > 0.28).float().mean(dim=1),
+            (ratios[:, 4] > 0.22).float().mean(dim=1),
+            top_values[:, 2].mean(dim=1),
+            top_values[:, 3].mean(dim=1),
+            top_values[:, 4].mean(dim=1),
+            top_values[:, 5].mean(dim=1),
+            ratios[:, 3].mean(dim=1),
+            ratios[:, 4].mean(dim=1),
+        ],
+        dim=1,
+    )
+    peak_counts = torch.cat([legacy_features, extended_features], dim=1)
     if peak_counts.shape[1] < feature_dim:
         pad = peak_counts.new_zeros((peak_counts.shape[0], feature_dim - peak_counts.shape[1]))
         peak_counts = torch.cat([peak_counts, pad], dim=1)

@@ -1,0 +1,72 @@
+Git 状态快照（2026-08-19）
+工作区: D:\signal analysis
+分支: main
+HEAD: d3831d93081032a6aaa0571c94c054781d0a5a67
+远端: origin https://github.com/aqqqq93/signal-analysis.git
+
+说明：git status --short 默认将未跟踪目录聚合后得到 49 条顶层记录；
+使用 --untracked-files=all 展开后会包含 ppt_build/node_modules、渲染图片等数千个文件。
+本快照只列出必须保护的源码、配置、报告与顶层修改，不枚举可再生的 node_modules 和渲染中间件。
+
+[已跟踪但有修改：17]
+ M ifnet_stage1/src/ifnet_stage1/simulation.py
+ M stage2_iccd/README.md
+ M stage2_iccd/pyproject.toml
+ M stage2_iccd/scripts/analyze_reference_style_signals.py
+ M stage2_iccd/scripts/plot_old_new_stage2_comparison.py
+ M stage2_iccd/src/stage2_iccd/__init__.py
+ M stage2_iccd/src/stage2_iccd/active_count.py
+ M stage2_iccd/src/stage2_iccd/candidates.py
+ M stage2_iccd/src/stage2_iccd/eval_active_count.py
+ M stage2_iccd/src/stage2_iccd/eval_scenarios.py
+ M stage2_iccd/src/stage2_iccd/infer_p15_signal.py
+ M stage2_iccd/src/stage2_iccd/losses.py
+ M stage2_iccd/src/stage2_iccd/model.py
+ M stage2_iccd/src/stage2_iccd/p3_real_signal_pipeline.py
+ M stage2_iccd/src/stage2_iccd/pipeline.py
+ M stage2_iccd/src/stage2_iccd/train_active_count.py
+ M stage2_iccd/src/stage2_iccd/train_stage2.py
+
+[关键未跟踪配置]
+?? stage2_iccd/configs/active_count_1to6_gear_p1.yaml
+?? stage2_iccd/configs/active_count_1to6_hard_reject_v2.yaml
+?? stage2_iccd/configs/active_count_1to6_hard_reject_v3.yaml
+?? stage2_iccd/configs/active_count_1to6_middle_v4.yaml
+?? stage2_iccd/configs/frozen_blind_v2.json
+?? stage2_iccd/configs/gear_variable_1to6_guided_p4.yaml
+?? stage2_iccd/configs/real_signal_set2_validation.json
+?? stage2_iccd/configs/real_signal_set3_blind_template.json
+?? stage2_iccd/configs/real_signal_validation.json
+?? stage2_iccd/configs/signed_iq_radar_v1.yaml
+?? stage2_iccd/configs/signed_iq_radar_v2_identity.yaml
+
+[关键未跟踪源码]
+?? stage2_iccd/src/stage2_iccd/acmd_safety.py
+?? stage2_iccd/src/stage2_iccd/acmd_unrolled.py
+?? stage2_iccd/src/stage2_iccd/adaptive_inference.py
+?? stage2_iccd/src/stage2_iccd/eval_acmd_selector.py
+?? stage2_iccd/src/stage2_iccd/eval_adaptive_set2.py
+?? stage2_iccd/src/stage2_iccd/eval_signed_iq_set2.py
+?? stage2_iccd/src/stage2_iccd/eval_signed_iq_synthetic.py
+?? stage2_iccd/src/stage2_iccd/export_acmd_candidates.py
+?? stage2_iccd/src/stage2_iccd/real_signal_set2_validation.py
+?? stage2_iccd/src/stage2_iccd/real_signal_validation.py
+?? stage2_iccd/src/stage2_iccd/signed_iq.py
+?? stage2_iccd/src/stage2_iccd/smoke_acmd_unrolled.py
+?? stage2_iccd/src/stage2_iccd/train_acmd_selector.py
+?? stage2_iccd/src/stage2_iccd/train_acmd_unrolled.py
+?? stage2_iccd/src/stage2_iccd/train_signed_iq.py
+
+[关键未跟踪脚本与报告]
+?? stage2_iccd/scripts/build_acmd_ppt_speaker_script_docx.py
+?? stage2_iccd/scripts/build_acmd_safety_summary_pdf.py
+?? stage2_iccd/scripts/build_real_measurement_detailed_pdf.py
+?? stage2_iccd/scripts/plot_active_radar_blind.py
+?? stage2_iccd/reports/
+?? stage2_iccd/ppt_build/
+
+[接手要求]
+1. 不要 reset --hard 或 checkout -- .。
+2. 先复制工作区，再在新分支提交源码/配置/小型报告。
+3. ppt_build/node_modules 和可再生渲染中间件应写入 .gitignore，不建议提交。
+4. checkpoint 使用 Git LFS、Release 或对象存储；原始实测数据按权限单独移交。
