@@ -1,0 +1,154 @@
+# v5 中间计数专家 = v4 的基础上加入根因修复数据：
+# 1) missing_order_probability：谐波族场景允许"缺中阶"非连续活跃子集
+#    （直击 K5->K6 最大混淆对：模型必须数可见脊线，而非假设连续阶次）；
+# 2) intermittent_probability：真间歇生灭包络（间歇段压到本底）；
+# 3) hard mining：对盲测主混淆场景 close_order/acoustic_multitone/harmonic_order
+#    维持 v4 的高权重，并提高 K=5 采样占比（K5 精确率最低，仅 21.9%）。
+# 初始化自 v4 latest.pt（延续中间计数特化），全新种子。
+seed: 20260819
+device: auto
+run_dir: stage2_iccd/runs/active_count_1to6_middle_v5
+
+data:
+  fs: 1024.0
+  n_samples: 1024
+  num_components: 6
+  active_components:
+    1: 0.06
+    2: 0.20
+    3: 0.20
+    4: 0.20
+    5: 0.26
+    6: 0.08
+  freq_min: 35.0
+  freq_max: 430.0
+  snr_db_min: -4.0
+  snr_db_max: 25.0
+  missing_order_probability: 0.5
+  intermittent_probability: 0.30
+  intermittent_on_fraction: [0.45, 0.85]
+  scenario_weights:
+    linear: 0.08
+    quadratic: 0.10
+    cubic: 0.08
+    sinusoidal_fm: 0.16
+    crossing: 0.28
+    near_parallel: 0.42
+    local_jump: 0.08
+    tangent_or_overlap: 0.18
+    harmonic_order: 1.10
+    weak_harmonic: 1.45
+    close_order: 1.55
+    acoustic_multitone: 1.15
+    interleaved_crossing: 1.35
+    intermittent_weak: 1.30
+  scenario_params:
+    harmonic_order:
+      base_hz: [42.0, 70.0]
+      slope_hz: [-20.0, 20.0]
+      order_jitter_hz: [0.0, 1.3]
+      amplitude_drop_db: [0.0, 14.0]
+      weak_component_probability: 0.28
+      weak_drop_db: [13.0, 25.0]
+    weak_harmonic:
+      base_hz: [42.0, 68.0]
+      slope_hz: [-17.0, 17.0]
+      amplitude_drop_db: [6.0, 17.0]
+      weak_component_probability: 0.76
+      weak_drop_db: [16.0, 29.0]
+    close_order:
+      center_hz: [80.0, 320.0]
+      gap_hz: [3.0, 15.0]
+      amplitude_drop_db: [1.0, 17.0]
+      weak_component_probability: 0.42
+      weak_drop_db: [14.0, 27.0]
+      missing_order_probability: 0.65
+    acoustic_multitone:
+      low_hz: [80.0, 145.0]
+      high_hz: [335.0, 425.0]
+      depth_hz: [6.0, 36.0]
+      rate_cycles: [0.5, 3.2]
+      trend_hz: [-38.0, 38.0]
+      amplitude_drop_db: [0.0, 15.0]
+      weak_component_probability: 0.32
+      weak_drop_db: [14.0, 26.0]
+      missing_order_probability: 0.65
+    interleaved_crossing:
+      low_hz: [55.0, 120.0]
+      high_hz: [330.0, 420.0]
+      gap_hz: [6.0, 20.0]
+      wiggle_hz: [2.0, 15.0]
+      wiggle_cycles: [0.5, 2.0]
+      amplitude_drop_db: [0.0, 14.0]
+      weak_component_probability: 0.28
+      weak_drop_db: [13.0, 25.0]
+    intermittent_weak:
+      center_hz: [95.0, 315.0]
+      gap_hz: [4.0, 17.0]
+      slope_hz: [-45.0, 45.0]
+      modulation_hz: [0.0, 5.0]
+      modulation_cycles: [0.5, 2.0]
+      amplitude_drop_db: [6.0, 18.0]
+      weak_component_probability: 0.78
+      weak_drop_db: [16.0, 29.0]
+      intermittent_probability: 0.60
+  amplitude_params:
+    secondary_drop_db: [0.0, 15.0]
+    weak_component_probability: 0.34
+    weak_drop_db: [14.0, 28.0]
+  noise_types:
+    white: 0.42
+    colored: 0.30
+    impulsive: 0.12
+    trend: 0.16
+
+stft:
+  hop_length: 4
+  target_n_fft: 256
+  log_eps: 1.0e-6
+  scales:
+    - n_fft: 128
+      win_length: 64
+    - n_fft: 256
+      win_length: 128
+    - n_fft: 512
+      win_length: 256
+
+active_count:
+  num_classes: 7
+  include_reject_class: true
+  base_channels: 24
+  depth: 3
+  dropout: 0.10
+  use_aux_features: true
+  aux_feature_dim: 20
+  use_peak_features: true
+  peak_feature_dim: 16
+  aux_hidden: 56
+
+train:
+  init_from: stage2_iccd/runs/active_count_1to6_middle_v4/latest.pt
+  steps: 1200
+  batch_size: 20
+  lr: 0.00005
+  weight_decay: 0.00001
+  grad_clip: 1.0
+  print_every: 50
+  save_every: 300
+  val_batches: 10
+  ordinal_weight: 0.12
+  cdf_weight: 0.35
+  middle_neighbor_margin_weight: 0.25
+  middle_neighbor_margin: 0.35
+  focal_gamma: 0.30
+  label_smoothing: 0.02
+  ood_probability: 0.08
+  val_ood_probability: 0.12
+  class_weights:
+    reject: 1.05
+    active_1: 0.90
+    active_2: 1.15
+    active_3: 1.15
+    active_4: 1.15
+    active_5: 1.25
+    active_6: 0.95

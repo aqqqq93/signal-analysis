@@ -25,6 +25,7 @@ class ActiveCountConfig:
     peak_feature_dim: int = 8
     aux_hidden: int = 40
     include_reject_class: bool = False
+    hierarchical: bool = False
 
 
 def active_count_config_from_dict(data: dict | None) -> ActiveCountConfig:
@@ -40,7 +41,26 @@ def active_count_config_from_dict(data: dict | None) -> ActiveCountConfig:
         peak_feature_dim=int(data.get("peak_feature_dim", 8)),
         aux_hidden=int(data.get("aux_hidden", 40)),
         include_reject_class=bool(data.get("include_reject_class", False)),
+        hierarchical=bool(data.get("hierarchical", False)),
     )
+
+
+def assemble_hierarchical_logits(level1_logits: torch.Tensor, middle_logits: torch.Tensor) -> torch.Tensor:
+    """Assemble 7-class logits (reject, K1..K6) from the two-level heads.
+
+    Level 1 columns: [reject, K1, mid(K2-5), K6]; middle head is a softmax over
+    K2..K5 whose log-probabilities are shifted by the level-1 mid logit.
+    """
+    middle = level1_logits[:, 2:3] + F.log_softmax(middle_logits, dim=1)
+    return torch.cat([level1_logits[:, 0:2], middle, level1_logits[:, 3:4]], dim=1)
+
+
+def hierarchical_level1_labels(labels: torch.Tensor) -> torch.Tensor:
+    """Map 7-class labels (0=reject, 1..6 counts) to level-1 labels (reject/K1/mid/K6)."""
+    mapped = labels.clone()
+    mapped[(labels >= 2) & (labels <= 5)] = 2
+    mapped[labels == 6] = 3
+    return mapped
 
 
 def active_count_names(num_classes: int, include_reject_class: bool = False) -> tuple[str, ...]:
@@ -84,12 +104,20 @@ class ActiveCountClassifier(nn.Module):
             self.aux_net = None
             self.aux_feature_dim = 0
             self.peak_feature_dim = 0
-        self.classifier = nn.Sequential(
-            nn.Dropout(cfg.dropout) if cfg.dropout > 0 else nn.Identity(),
-            nn.Linear(head_in, num_classes),
-        )
+        self.hierarchical = bool(cfg.hierarchical)
+        if self.hierarchical:
+            if not cfg.include_reject_class or int(num_classes) != 7:
+                raise ValueError("Hierarchical head expects 7 classes with reject (reject + K1..K6).")
+            self.classifier = None
+            self.level1_head = nn.Linear(head_in, 4)
+            self.middle_head = nn.Linear(head_in, 4)
+        else:
+            self.classifier = nn.Sequential(
+                nn.Dropout(cfg.dropout) if cfg.dropout > 0 else nn.Identity(),
+                nn.Linear(head_in, num_classes),
+            )
 
-    def forward(self, features: torch.Tensor) -> torch.Tensor:
+    def _pooled_features(self, features: torch.Tensor) -> torch.Tensor:
         h = features
         for idx, block in enumerate(self.blocks):
             h = block(h)
@@ -101,7 +129,18 @@ class ActiveCountClassifier(nn.Module):
             if self.use_peak_features:
                 aux = torch.cat([aux, compute_peak_count_features(features, self.peak_feature_dim)], dim=1)
             pooled = torch.cat([pooled, self.aux_net(aux)], dim=1)
-        return self.classifier(pooled)
+        return pooled
+
+    def forward_hierarchical(self, features: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        pooled = self._pooled_features(features)
+        level1 = self.level1_head(pooled)
+        middle = self.middle_head(pooled)
+        return level1, middle, assemble_hierarchical_logits(level1, middle)
+
+    def forward(self, features: torch.Tensor) -> torch.Tensor:
+        if self.hierarchical:
+            return self.forward_hierarchical(features)[2]
+        return self.classifier(self._pooled_features(features))
 
 
 def active_count_labels(
@@ -122,9 +161,16 @@ def active_count_metrics(logits: torch.Tensor, labels: torch.Tensor, names: tupl
     pred = probs.argmax(dim=1)
     top2 = probs.topk(k=min(2, probs.shape[1]), dim=1).values
     margin = top2[:, 0] - top2[:, 1] if top2.shape[1] > 1 else torch.ones_like(top2[:, 0])
+    if names and names[0] == "reject":
+        # Strict ±1: reject is not an ordinal count, so reject<->active_1 is a miss.
+        both_counts = (pred > 0) & (labels > 0)
+        within_one_strict = (pred == labels) | (both_counts & ((pred - labels).abs() <= 1))
+    else:
+        within_one_strict = (pred - labels).abs() <= 1
     metrics = {
         "accuracy": float((pred == labels).float().mean().detach().cpu()),
         "within_one_accuracy": float(((pred - labels).abs() <= 1).float().mean().detach().cpu()),
+        "within_one_accuracy_strict": float(within_one_strict.float().mean().detach().cpu()),
         "count_mae": float((pred - labels).abs().float().mean().detach().cpu()),
         "confidence": float(top2[:, 0].mean().detach().cpu()),
         "margin": float(margin.mean().detach().cpu()),

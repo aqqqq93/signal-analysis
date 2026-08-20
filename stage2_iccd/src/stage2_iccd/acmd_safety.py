@@ -103,8 +103,10 @@ def ridge_alignment_score(
     rows = []
     for curve in curves:
         local = np.interp(times, curve_time, curve)
+        # Out-of-band ridges score zero instead of adsorbing onto the edge bin.
+        in_band = (local >= frequency[0]) & (local <= frequency[-1])
         indices = np.clip(np.searchsorted(frequency, local), 0, frequency.size - 1)
-        rows.append(magnitude[indices, np.arange(indices.size)] / peak)
+        rows.append(np.where(in_band, magnitude[indices, np.arange(indices.size)] / peak, 0.0))
     return float(np.mean(np.median(np.stack(rows, axis=0), axis=1)))
 
 

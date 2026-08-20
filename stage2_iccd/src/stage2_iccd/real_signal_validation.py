@@ -201,6 +201,38 @@ def run_validation(
             completion["post_acmd_iccd_snr_db"] = float(completion["iccd_snr_db"])
             completion["acmd_applied"] = False
         final_physical_if = final_model_if * prepared.model_to_physical_hz
+        # Hard physical Nyquist constraint (bat calls at 60 kHz fs can exceed the
+        # 30 kHz limit after model->physical rescaling). Components living mostly
+        # above the limit are unphysical: drop them and recompute the reconstruction
+        # without them. Kept components are clipped and audited.
+        nyquist_limit_hz = 0.495 * float(fs)
+        nyquist_over_fraction = [
+            float(np.mean(curve > nyquist_limit_hz)) for curve in final_physical_if
+        ]
+        nyquist_dropped = [
+            idx for idx, frac in enumerate(nyquist_over_fraction) if frac > 0.5
+        ]
+        completion["nyquist_limit_hz"] = nyquist_limit_hz
+        completion["nyquist_over_limit_fraction"] = nyquist_over_fraction
+        completion["nyquist_dropped_slots"] = [int(idx) for idx in nyquist_dropped]
+        if nyquist_dropped:
+            keep_idx = [
+                idx for idx in range(final_physical_if.shape[0]) if idx not in nyquist_dropped
+            ]
+            final_model_if = final_model_if[keep_idx]
+            final_physical_if = final_physical_if[keep_idx]
+            if final_model_if.shape[0] > 0:
+                final_reconstruction, post_nyquist_snr = reconstruct_with_iccd(
+                    torch.from_numpy(prepared.values[None]).to(device),
+                    final_model_if,
+                    amplitude_order=16,
+                    device=device,
+                )
+            else:
+                final_reconstruction = np.zeros_like(prepared.values)
+                post_nyquist_snr = float("nan")
+            completion["post_nyquist_iccd_snr_db"] = float(post_nyquist_snr)
+        final_physical_if = np.clip(final_physical_if, 0.0, nyquist_limit_hz).astype(np.float32)
         final_dir = out_root / "final" / name
         final_dir.mkdir(parents=True, exist_ok=True)
         np.save(final_dir / "final_if_hz.npy", final_physical_if.astype(np.float32))

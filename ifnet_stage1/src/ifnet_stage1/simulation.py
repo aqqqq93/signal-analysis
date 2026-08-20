@@ -33,6 +33,10 @@ class SimConfig:
     scenario_params: dict[str, dict] | None = None
     amplitude_params: dict | None = None
     active_components: object = None
+    # Optional distribution enrichments (default off; keep legacy configs bit-identical).
+    missing_order_probability: float = 0.0
+    intermittent_probability: float = 0.0
+    intermittent_on_fraction: tuple[float, float] = (0.45, 0.85)
 
 
 class ChirpSimulator:
@@ -86,13 +90,14 @@ class ChirpSimulator:
             active_count = self._active_count()
             if_hz = self._make_if_curves(scenario)
             metadata = getattr(self, "_last_metadata", {})
-            amps = self._make_amplitudes(active_count, scenario=scenario)
+            active_indices = self._active_indices(active_count, scenario)
+            amps = self._make_amplitudes(active_count, scenario=scenario, active_indices=active_indices)
             comps = self._render_components(if_hz, amps)
             clean_sig = comps.sum(dim=0)
             noisy = self._add_noise(clean_sig, noise_name)
             scale = noisy.std().clamp_min(1.0e-6)
             active_mask = torch.zeros(self.cfg.num_components, dtype=torch.float32)
-            active_mask[:active_count] = 1.0
+            active_mask[active_indices] = 1.0
 
             signals.append(noisy / scale)
             clean.append(clean_sig / scale)
@@ -384,9 +389,18 @@ class ChirpSimulator:
             curves.append(common + 100.0 + self._rand(-25.0, 25.0) * self.u)
         return torch.stack(curves)
 
-    def _make_amplitudes(self, active_count: int | None = None, scenario: str | None = None) -> torch.Tensor:
+    def _make_amplitudes(
+        self,
+        active_count: int | None = None,
+        scenario: str | None = None,
+        active_indices: Sequence[int] | None = None,
+    ) -> torch.Tensor:
         amps = []
         active_count = self.cfg.num_components if active_count is None else int(active_count)
+        if active_indices is None:
+            active_indices = list(range(active_count))
+        active_set = {int(idx) for idx in active_indices}
+        reference_index = min(active_set) if active_set else -1
         global_params = dict(self.cfg.amplitude_params or {})
         scenario_params = self._scenario_params(str(scenario)) if scenario else {}
         drop_range = scenario_params.get("amplitude_drop_db", global_params.get("secondary_drop_db", [0.0, 12.0]))
@@ -394,12 +408,16 @@ class ChirpSimulator:
         weak_probability = float(
             scenario_params.get("weak_component_probability", global_params.get("weak_component_probability", 0.0))
         )
+        intermittent_probability = float(
+            scenario_params.get("intermittent_probability", self.cfg.intermittent_probability)
+        )
+        on_low, on_high = (float(v) for v in self.cfg.intermittent_on_fraction)
         for i in range(self.cfg.num_components):
-            if i >= active_count:
+            if i not in active_set:
                 amps.append(torch.zeros_like(self.u))
                 continue
             base = self._rand(0.55, 1.15)
-            if i > 0:
+            if i != reference_index:
                 use_weak = self._rand(0.0, 1.0) < weak_probability
                 selected_range = weak_range if use_weak else drop_range
                 if isinstance(selected_range, (list, tuple)) and len(selected_range) == 2:
@@ -415,8 +433,55 @@ class ChirpSimulator:
                 center = self._rand(0.18, 0.82)
                 width = self._rand(0.04, 0.16)
                 envelope = envelope * (0.35 + 0.65 * torch.exp(-0.5 * ((self.u - center) / width).pow(2)))
+            # True on/off birth-death gating: the component exists only inside a
+            # contiguous interval (default 45-85% of the record) with smooth edges.
+            if (
+                intermittent_probability > 0.0
+                and i != reference_index
+                and self._rand(0.0, 1.0) < intermittent_probability
+            ):
+                on_fraction = self._rand(on_low, on_high)
+                start = self._rand(0.0, 1.0 - on_fraction)
+                edge = self._rand(0.008, 0.03)
+                gate = torch.sigmoid((self.u - start) / edge) * torch.sigmoid(
+                    (start + on_fraction - self.u) / edge
+                )
+                envelope = envelope * gate
             amps.append(envelope.clamp_min(0.03))
         return torch.stack(amps)
+
+    # Scenarios whose slots carry an order/harmonic identity, where activating a
+    # non-contiguous subset ("missing middle order") is physically meaningful.
+    _MISSING_ORDER_SCENARIOS = frozenset(
+        {
+            "harmonic_order",
+            "weak_harmonic",
+            "close_order",
+            "acoustic_multitone",
+            "interleaved_crossing",
+            "intermittent_weak",
+        }
+    )
+
+    def _active_indices(self, active_count: int, scenario: str) -> list[int]:
+        """Slot indices of the active components (legacy: the first active_count)."""
+        q = self.cfg.num_components
+        if active_count >= q:
+            return list(range(q))
+        probability = float(
+            self._scenario_params(scenario).get(
+                "missing_order_probability", self.cfg.missing_order_probability
+            )
+        )
+        # Ordered so legacy configs (probability == 0) consume no extra RNG draws.
+        if (
+            probability > 0.0
+            and scenario in self._MISSING_ORDER_SCENARIOS
+            and self._rand(0.0, 1.0) < probability
+        ):
+            chosen = torch.randperm(q, generator=self.rng)[:active_count].tolist()
+            return sorted(int(idx) for idx in chosen)
+        return list(range(active_count))
 
     def _active_count(self) -> int:
         if self.cfg.active_components is None:
@@ -542,4 +607,7 @@ def sim_config_from_dict(data: dict) -> SimConfig:
         scenario_params=dict(data.get("scenario_params", {})),
         amplitude_params=dict(data.get("amplitude_params", {})),
         active_components=data.get("active_components"),
+        missing_order_probability=float(data.get("missing_order_probability", 0.0)),
+        intermittent_probability=float(data.get("intermittent_probability", 0.0)),
+        intermittent_on_fraction=tuple(data.get("intermittent_on_fraction", (0.45, 0.85))),
     )

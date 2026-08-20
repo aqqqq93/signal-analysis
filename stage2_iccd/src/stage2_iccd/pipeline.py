@@ -374,7 +374,9 @@ def topk_candidate_weights(weights: torch.Tensor | None, k: int = 2) -> tuple[to
 def identity_stable_if(if_hz: torch.Tensor) -> torch.Tensor:
     if if_hz.ndim != 3 or if_hz.shape[1] < 2:
         return if_hz
-    if if_hz.shape[1] >= 4:
+    # Hungarian matching handles 3+ slots; keep/flip is only a complete
+    # permutation search for exactly 2 slots (3 slots would miss 4 of 6 orders).
+    if if_hz.shape[1] >= 3:
         from scipy.optimize import linear_sum_assignment
 
         stable = if_hz.clone()

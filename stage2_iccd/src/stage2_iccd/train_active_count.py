@@ -21,6 +21,7 @@ from .active_count import (
     active_count_labels,
     active_count_names,
     active_count_metrics,
+    hierarchical_level1_labels,
 )
 
 
@@ -98,7 +99,12 @@ def train_from_config(cfg: dict[str, Any]) -> dict[str, Any]:
             include_reject_class=model_cfg.include_reject_class,
         )
 
-        logits = model(feats)
+        if model_cfg.hierarchical:
+            level1_logits, _, logits = model.forward_hierarchical(feats)
+            level1_loss = F.cross_entropy(level1_logits, hierarchical_level1_labels(labels))
+        else:
+            logits = model(feats)
+            level1_loss = torch.zeros((), device=device)
         loss_ce = focal_cross_entropy(
             logits,
             labels,
@@ -128,6 +134,7 @@ def train_from_config(cfg: dict[str, Any]) -> dict[str, Any]:
             + float(train_cfg.get("cdf_weight", 0.0)) * cdf_loss
             + float(train_cfg.get("middle_neighbor_margin_weight", 0.0))
             * neighbor_margin_loss
+            + float(train_cfg.get("level1_weight", 0.3)) * level1_loss
         )
 
         optimizer.zero_grad(set_to_none=True)
@@ -145,6 +152,7 @@ def train_from_config(cfg: dict[str, Any]) -> dict[str, Any]:
                 "ordinal_loss": float(ordinal_loss.detach().cpu()),
                 "cdf_loss": float(cdf_loss.detach().cpu()),
                 "middle_neighbor_margin_loss": float(neighbor_margin_loss.detach().cpu()),
+                "level1_loss": float(level1_loss.detach().cpu()),
                 "ood_fraction": float(ood_mask.float().mean().detach().cpu()),
             }
         )

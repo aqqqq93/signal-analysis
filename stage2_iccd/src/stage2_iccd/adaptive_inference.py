@@ -232,6 +232,8 @@ class AdaptiveStage2Inference:
             ],
             axis=0,
         ) if whole_count > 0 else np.zeros((0, values.size), dtype=np.float32)
+        if whole_if_hz.size:
+            whole_if_hz = np.clip(whole_if_hz, 0.0, 0.495 * float(fs)).astype(np.float32)
         whole_scale = max(float(np.std(values)), 1.0e-6)
         whole_component_model = (
             whole_out["components"][0, :whole_count].detach().cpu().numpy()
@@ -284,6 +286,23 @@ class AdaptiveStage2Inference:
                 active_count = min(active_count, if_model.shape[0], components.shape[0])
                 if_hz = if_model[:active_count] * prepared.model_to_physical_hz
                 components = components[:active_count]
+                # Hard physical Nyquist constraint: candidates living mostly above the
+                # physical limit are unphysical and dropped; minor edge excursions are
+                # clipped. Must happen BEFORE spectral support is measured, otherwise
+                # out-of-range ridges are silently adsorbed onto the edge STFT bin.
+                nyquist_limit_hz = 0.495 * float(fs)
+                if active_count:
+                    over_fraction = [float(np.mean(curve > nyquist_limit_hz)) for curve in if_hz]
+                    keep_idx = [idx for idx, frac in enumerate(over_fraction) if frac <= 0.5]
+                    dropped_nyquist = [idx for idx, frac in enumerate(over_fraction) if frac > 0.5]
+                    if dropped_nyquist:
+                        if_hz = if_hz[keep_idx]
+                        components = components[keep_idx]
+                        active_count = len(keep_idx)
+                    if_hz = np.clip(if_hz, 0.0, nyquist_limit_hz).astype(np.float32)
+                else:
+                    over_fraction = []
+                    dropped_nyquist = []
                 source_components = np.stack(
                     [_resample_1d(component, plan.window_samples) for component in components],
                     axis=0,
@@ -334,6 +353,9 @@ class AdaptiveStage2Inference:
                         "active_confidence": count_confidence,
                         "rejected": rejected,
                         "branch": route["branch"][0],
+                        "nyquist_limit_hz": nyquist_limit_hz,
+                        "nyquist_over_limit_fraction": [float(value) for value in over_fraction],
+                        "nyquist_dropped_slots": [int(value) for value in dropped_nyquist],
                         "spectral_support": [float(value) for value in supports],
                         "residual_gain_db": [float(value) for value in gains],
                     }
@@ -994,9 +1016,11 @@ def _ridge_spectral_support(signal: np.ndarray, fs: float, if_hz: np.ndarray) ->
         return 0.0
     curve_time = np.linspace(0.0, signal.size / fs, if_hz.size)
     ridge = np.interp(times, curve_time, if_hz)
+    # Out-of-band ridges must score zero, not adsorb onto the edge STFT bin.
+    in_band = (ridge >= freq[0]) & (ridge <= freq[-1])
     indices = np.clip(np.searchsorted(freq, ridge), 0, freq.size - 1)
     peak = np.max(magnitude, axis=0) + 1.0e-9
-    support = magnitude[indices, np.arange(indices.size)] / peak
+    support = np.where(in_band, magnitude[indices, np.arange(indices.size)] / peak, 0.0)
     return float(np.median(support))
 
 
