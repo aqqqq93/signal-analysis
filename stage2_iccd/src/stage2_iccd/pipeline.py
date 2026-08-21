@@ -125,6 +125,7 @@ class P15Stage2Pipeline:
         self.active_model.load_state_dict(active_ckpt["model"])
         self.active_model.eval()
         self.middle_active_model = None
+        self.middle_stft_cfg = None
         if self.cfg.middle_active_checkpoint:
             middle_ckpt = torch.load(
                 self.cfg.middle_active_checkpoint,
@@ -134,6 +135,10 @@ class P15Stage2Pipeline:
             middle_model_cfg = active_count_config_from_dict(
                 middle_ckpt.get("model_cfg", middle_ckpt["config"].get("active_count"))
             )
+            # Heterogeneous-scale pairs (e.g. 3-scale primary + 4-scale middle)
+            # need per-model features; identical STFT configs share them.
+            if dict(middle_ckpt["config"].get("stft", {})) != dict(self.active_cfg.get("stft", {})):
+                self.middle_stft_cfg = stft_config_from_dict(middle_ckpt["config"]["stft"])
             middle_names = tuple(
                 middle_ckpt.get(
                     "active_count_names",
@@ -146,7 +151,7 @@ class P15Stage2Pipeline:
             if middle_names != self.active_names:
                 raise ValueError("Primary and middle active-count class names do not match.")
             self.middle_active_model = ActiveCountClassifier(
-                feature_channels(self.stft_cfg),
+                feature_channels(self.middle_stft_cfg or self.stft_cfg),
                 middle_model_cfg,
                 num_classes=len(self.active_names),
             ).to(self.device)
@@ -229,7 +234,11 @@ class P15Stage2Pipeline:
         middle_used = torch.zeros(signal.shape[0], device=signal.device, dtype=torch.bool)
         takeover_prob = None
         if self.middle_active_model is not None:
-            middle_logits = self.middle_active_model(feats)
+            if self.middle_stft_cfg is not None:
+                middle_feats, _ = log_spectrogram(signal, self.middle_stft_cfg, fs)
+            else:
+                middle_feats = feats
+            middle_logits = self.middle_active_model(middle_feats)
             if self.takeover_selector is not None:
                 # Learned takeover: the selector fully replaces the rule gate.
                 probs_primary = torch.softmax(primary_logits, dim=1).cpu().numpy()

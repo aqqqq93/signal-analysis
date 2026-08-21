@@ -19,7 +19,9 @@
     "takeover_selector_sha256": "576B27BCF37F0C82B9569F0DECCAC5B2FED950A248AE1A618B30894ABD2589C6",
     "takeover_threshold": 0.5,
     "pipeline_implementation": "stage2_iccd/src/stage2_iccd/pipeline.py",
-    "pipeline_sha256": "4229C84B820788DB3D55185804D9186D4EED009BCF7E596D97960DC0E878989E",
+    "pipeline_sha256": "1BD4FA7BBA0B8EFA6CA17AD3CE66B1CA51E0844D8E297CC32AA26F8F3D368620",
+    "pipeline_previous_sha256": "4229C84B820788DB3D55185804D9186D4EED009BCF7E596D97960DC0E878989E",
+    "pipeline_change_reason": "2026-08-21 compatibility fix: per-model STFT features for heterogeneous-scale primary/middle pairs (identical configs share features, byte-identical behavior). Frozen v3v4 path re-verified pointwise post-fix (overall 50.00/K2-5 42.08/OOD 100 on seed 20260817).",
     "reason": "2026-08-21: blind-set-3 admission upgraded from the 0.25 confidence gate to the learned takeover selector (selector_v3v4 @ T=0.5, threshold fixed on validation seed 20260812). Passed all acceptance gates: frozen 20260817 overall 50.00/K2-5 42.08/OOD 100, fresh 20260823 overall 49.72/K2-5 42.40/OOD 100, pipeline-level pointwise equivalence with the offline evaluation, and 5/5 known-count real-data regression. When the selector is loaded it fully replaces the confidence gate; gate thresholds are retained as defaults for selector-less operation. Original promotion note: the confidence-gated hybrid improved blind metrics, retained 100% OOD rejection, and passed the 5/5 known-count real-data regression."
   },
   "signed_iq": {

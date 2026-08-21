@@ -58,7 +58,9 @@ def export_takeover_data(
 ) -> dict[str, Any]:
     device = choose_device(device_name)
     ckpt, model_cfg, names, stft_cfg, model = _load_model(checkpoint, device)
-    _, _, _, _, middle_model = _load_model(middle_checkpoint, device)
+    middle_ckpt, _, _, middle_stft_cfg, middle_model = _load_model(middle_checkpoint, device)
+    # Heterogeneous-scale pairs (e.g. v3 3-scale + v8 4-scale) need per-model features.
+    middle_stft_differs = dict(middle_ckpt["config"].get("stft", {})) != dict(ckpt["config"].get("stft", {}))
     cfg = ckpt["config"]
     base_seed = int(cfg.get("seed", 0)) if evaluation_seed is None else int(evaluation_seed)
     set_seed(base_seed + 555)  # deterministic OOD injection, same as eval_active_count
@@ -75,13 +77,17 @@ def export_takeover_data(
 
     def _run_batch(batch, sim_cfg, scenario, active, kind):
         feats, _ = log_spectrogram(batch["signal"], stft_cfg, sim_cfg.fs)
+        if middle_stft_differs:
+            middle_feats, _ = log_spectrogram(batch["signal"], middle_stft_cfg, sim_cfg.fs)
+        else:
+            middle_feats = feats
         labels = active_count_labels(
             batch["active_mask"],
             num_classes=len(names),
             include_reject_class=model_cfg.include_reject_class,
         )
         pp = torch.softmax(model(feats), dim=1).cpu().numpy()
-        pm = torch.softmax(middle_model(feats), dim=1).cpu().numpy()
+        pm = torch.softmax(middle_model(middle_feats), dim=1).cpu().numpy()
         probs_primary.append(pp)
         probs_middle.append(pm)
         labels_all.append(labels.cpu().numpy())
