@@ -32,6 +32,8 @@ def evaluate(
     repo_root: str | Path = ".",
     names: set[str] | None = None,
     device: str = "auto",
+    takeover_selector: str | Path | None = None,
+    takeover_threshold: float = 0.5,
 ) -> dict[str, Any]:
     repo = Path(repo_root).resolve()
     config = json.loads((repo / config_path).read_text(encoding="utf-8"))
@@ -43,6 +45,12 @@ def evaluate(
             if middle_active_checkpoint is not None
             else None
         ),
+        takeover_selector_checkpoint=(
+            str((repo / takeover_selector).resolve())
+            if takeover_selector is not None
+            else None
+        ),
+        takeover_threshold=float(takeover_threshold),
         three_checkpoint=str((repo / "stage2_iccd/runs/three_component_stft_candidate_p25/latest.pt").resolve()),
         variable_checkpoint=str((repo / "stage2_iccd/runs/gear_variable_1to6_p1/latest.pt").resolve()),
         crossing_checkpoint=str((repo / "stage2_iccd/runs/crossing_first_candidate_p25/latest.pt").resolve()),
@@ -136,6 +144,9 @@ def evaluate(
         "summary": summary,
         "rows": rows,
     }
+    if takeover_selector is not None:
+        payload["takeover_selector"] = str((repo / takeover_selector).resolve())
+        payload["takeover_threshold"] = float(takeover_threshold)
     output.mkdir(parents=True, exist_ok=True)
     (output / "summary.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2),
@@ -202,6 +213,8 @@ def main() -> None:
     parser.add_argument("--output-dir", default="stage2_iccd/runs/adaptive_set2_v1")
     parser.add_argument("--active-checkpoint", required=True)
     parser.add_argument("--middle-active-checkpoint", default=None)
+    parser.add_argument("--takeover-selector", default=None)
+    parser.add_argument("--takeover-threshold", type=float, default=0.5)
     parser.add_argument("--repo-root", default=".")
     parser.add_argument("--device", default="auto")
     parser.add_argument("--names", nargs="*", default=None)
@@ -214,6 +227,8 @@ def main() -> None:
         repo_root=args.repo_root,
         names=set(args.names) if args.names else None,
         device=args.device,
+        takeover_selector=args.takeover_selector,
+        takeover_threshold=args.takeover_threshold,
     )
     print(json.dumps(payload["summary"], ensure_ascii=False, indent=2))
 

@@ -2,8 +2,10 @@
   "freeze_date": "2026-07-30",
   "adaptive_entry": {
     "implementation": "stage2_iccd/src/stage2_iccd/adaptive_inference.py",
-    "sha256": "3BF6BC0DC17E63424FA0DB004E367FE880E6A543EAFC563E7F770382EB37BE0F",
-    "status": "frozen"
+    "sha256": "2AE052F847B6362CD5CFD62F13C10641735282D0A75A9D400976A27BC8257001",
+    "status": "frozen",
+    "previous_sha256": "3BF6BC0DC17E63424FA0DB004E367FE880E6A543EAFC563E7F770382EB37BE0F",
+    "change_reason": "2026-08-20 B2 correctness fix: hard Nyquist constraint on IF candidates (drop >50% over-limit, clip others) + spectral-support edge-bin adsorption fix. Approved for blind-set-3 admission."
   },
   "active_count": {
     "deployment_checkpoint": "stage2_iccd/runs/active_count_1to6_hard_reject_v3/latest.pt",
