@@ -34,6 +34,8 @@ def evaluate(
     device: str = "auto",
     takeover_selector: str | Path | None = None,
     takeover_threshold: float = 0.5,
+    middle_b_active_checkpoint: str | Path | None = None,
+    takeover_endpoint_threshold: float | None = None,
 ) -> dict[str, Any]:
     repo = Path(repo_root).resolve()
     config = json.loads((repo / config_path).read_text(encoding="utf-8"))
@@ -45,12 +47,20 @@ def evaluate(
             if middle_active_checkpoint is not None
             else None
         ),
+        middle_b_active_checkpoint=(
+            str((repo / middle_b_active_checkpoint).resolve())
+            if middle_b_active_checkpoint is not None
+            else None
+        ),
         takeover_selector_checkpoint=(
             str((repo / takeover_selector).resolve())
             if takeover_selector is not None
             else None
         ),
         takeover_threshold=float(takeover_threshold),
+        takeover_endpoint_threshold=(
+            float(takeover_endpoint_threshold) if takeover_endpoint_threshold is not None else None
+        ),
         three_checkpoint=str((repo / "stage2_iccd/runs/three_component_stft_candidate_p25/latest.pt").resolve()),
         variable_checkpoint=str((repo / "stage2_iccd/runs/gear_variable_1to6_p1/latest.pt").resolve()),
         crossing_checkpoint=str((repo / "stage2_iccd/runs/crossing_first_candidate_p25/latest.pt").resolve()),
@@ -147,6 +157,10 @@ def evaluate(
     if takeover_selector is not None:
         payload["takeover_selector"] = str((repo / takeover_selector).resolve())
         payload["takeover_threshold"] = float(takeover_threshold)
+        if takeover_endpoint_threshold is not None:
+            payload["takeover_endpoint_threshold"] = float(takeover_endpoint_threshold)
+    if middle_b_active_checkpoint is not None:
+        payload["middle_b_active_checkpoint"] = str((repo / middle_b_active_checkpoint).resolve())
     output.mkdir(parents=True, exist_ok=True)
     (output / "summary.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2),
@@ -213,8 +227,10 @@ def main() -> None:
     parser.add_argument("--output-dir", default="stage2_iccd/runs/adaptive_set2_v1")
     parser.add_argument("--active-checkpoint", required=True)
     parser.add_argument("--middle-active-checkpoint", default=None)
+    parser.add_argument("--middle-b-active-checkpoint", default=None)
     parser.add_argument("--takeover-selector", default=None)
     parser.add_argument("--takeover-threshold", type=float, default=0.5)
+    parser.add_argument("--takeover-endpoint-threshold", type=float, default=None)
     parser.add_argument("--repo-root", default=".")
     parser.add_argument("--device", default="auto")
     parser.add_argument("--names", nargs="*", default=None)
@@ -229,6 +245,8 @@ def main() -> None:
         device=args.device,
         takeover_selector=args.takeover_selector,
         takeover_threshold=args.takeover_threshold,
+        middle_b_active_checkpoint=args.middle_b_active_checkpoint,
+        takeover_endpoint_threshold=args.takeover_endpoint_threshold,
     )
     print(json.dumps(payload["summary"], ensure_ascii=False, indent=2))
 

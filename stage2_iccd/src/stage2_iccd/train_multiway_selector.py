@@ -1,0 +1,290 @@
+"""Three-way takeover selector for the v3 + v4 + v8 active-count stack.
+
+Generalizes the two-way takeover selector: a small model predicts P(correct)
+for each of the three classifiers from their softmax vectors, and the decision
+picks the highest-scoring model, requiring non-primary models to beat the
+primary's score by a margin (optionally a larger margin when the primary
+predicts an endpoint count K1/K6, to protect endpoint recall).
+
+Protocol: fit/select ONLY on the train (20260811) and validation (20260812)
+seeds; frozen (20260817) / fresh (20260823) seeds are report-only.
+
+Inputs are pairs of export NPZs from export_takeover_data:
+  --npz-a  export_*_v3v4.npz  (provides v3 primary + v4 middle probs)
+  --npz-b  export_*_v3v8.npz  (provides v8 middle probs; v3 probs duplicated)
+The loader asserts per-sample label/kind alignment and identical v3 probs.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import torch
+from torch import nn
+
+from .train_takeover_selector import _metrics
+
+
+def load_three_way(npz_a: str | Path, npz_b: str | Path) -> dict[str, np.ndarray]:
+    """Load a (v3v4, v3v8) NPZ pair into aligned per-model probabilities."""
+    a = np.load(npz_a, allow_pickle=True)
+    b = np.load(npz_b, allow_pickle=True)
+    if not np.array_equal(a["labels"], b["labels"]):
+        raise ValueError("Label mismatch between NPZ pair.")
+    if not np.array_equal(a["kind"].astype(str), b["kind"].astype(str)):
+        raise ValueError("Kind mismatch between NPZ pair.")
+    if not np.allclose(a["probs_primary"], b["probs_primary"], atol=1.0e-6):
+        raise ValueError("Primary (v3) probs differ between NPZ pair.")
+    return {
+        "probs_list": [a["probs_primary"], a["probs_middle"], b["probs_middle"]],
+        "labels": a["labels"],
+        "kind": a["kind"].astype(str),
+    }
+
+
+def multiway_features(probs_list: list[np.ndarray]) -> np.ndarray:
+    """Per-model softmax + engineered features + pairwise disagreement flags."""
+
+    def _eng(probs: np.ndarray) -> np.ndarray:
+        s = np.sort(probs, axis=1)
+        conf = s[:, -1:]
+        margin = s[:, -1:] - s[:, -2:-1]
+        entropy = -(probs * np.log(probs + 1.0e-9)).sum(axis=1, keepdims=True)
+        return np.concatenate([conf, margin, entropy], axis=1)
+
+    parts: list[np.ndarray] = []
+    for probs in probs_list:
+        parts.extend([probs, _eng(probs)])
+    preds = [probs.argmax(axis=1) for probs in probs_list]
+    for i in range(len(preds)):
+        for j in range(i + 1, len(preds)):
+            parts.append((preds[i] != preds[j]).astype(np.float32)[:, None])
+    return np.concatenate(parts, axis=1).astype(np.float32)
+
+
+class MultiwaySelectorMLP(nn.Module):
+    def __init__(self, in_dim: int, n_models: int):
+        super().__init__()
+        self.net = nn.Sequential(
+            nn.Linear(in_dim, 64),
+            nn.SiLU(),
+            nn.Dropout(0.1),
+            nn.Linear(64, 64),
+            nn.SiLU(),
+            nn.Linear(64, n_models),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.net(x)
+
+
+def predict_model_choice(
+    bundle: dict[str, Any],
+    probs_list: list[np.ndarray],
+    margin: float,
+    endpoint_margin: float | None = None,
+    device_name: str = "auto",
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return (chosen model index per sample, per-model P(correct) scores)."""
+    feats = multiway_features(probs_list)
+    if bundle["kind"] == "mlp":
+        device = torch.device("cuda" if device_name == "auto" and torch.cuda.is_available() else "cpu")
+        feats_n = (feats - bundle["feature_mean"]) / bundle["feature_std"]
+        model = MultiwaySelectorMLP(int(bundle["in_dim"]), len(probs_list)).to(device)
+        model.load_state_dict(bundle["state_dict"])
+        model.eval()
+        with torch.no_grad():
+            scores = torch.sigmoid(model(torch.from_numpy(feats_n).to(device))).cpu().numpy()
+    elif bundle["kind"] == "gbm":
+        scores = np.stack(
+            [gbm.predict_proba(feats)[:, 1] for gbm in bundle["gbm_models"]],
+            axis=1,
+        )
+    else:
+        raise ValueError(f"Unknown selector kind: {bundle['kind']}")
+    ep_margin = float(margin) if endpoint_margin is None else float(endpoint_margin)
+    primary_pred = probs_list[0].argmax(axis=1)
+    is_endpoint = (primary_pred == 1) | (primary_pred == 6)  # class idx of K1 / K6
+    margins = np.where(is_endpoint, ep_margin, float(margin)).astype(np.float32)[:, None]
+    adjusted = scores - np.concatenate([np.zeros_like(margins), np.broadcast_to(margins, (margins.shape[0], scores.shape[1] - 1))], axis=1)
+    choice = adjusted.argmax(axis=1)  # ties resolve to primary (index 0)
+    return choice, scores
+
+
+def evaluate_bundle(
+    bundle: dict[str, Any],
+    data: dict[str, np.ndarray],
+    margin: float,
+    endpoint_margin: float | None = None,
+) -> dict[str, Any]:
+    choice, _ = predict_model_choice(bundle, data["probs_list"], margin, endpoint_margin)
+    preds_per_model = np.stack([p.argmax(axis=1) for p in data["probs_list"]], axis=1)
+    preds = preds_per_model[np.arange(choice.shape[0]), choice]
+    labels = data["labels"]
+    kinds = data["kind"]
+    result = _metrics(labels, preds, kinds)
+    indom = kinds == "in_domain"
+    result.update(
+        {
+            "margin": float(margin),
+            "endpoint_margin": (None if endpoint_margin is None else float(endpoint_margin)),
+            "pick_rate_primary": float((choice[indom] == 0).mean()),
+            "pick_rate_middle_a": float((choice[indom] == 1).mean()),
+            "pick_rate_middle_b": float((choice[indom] == 2).mean()),
+            "kind": str(bundle["kind"]),
+        }
+    )
+    return result
+
+
+def train_multiway(
+    train_npz_a: str | Path,
+    train_npz_b: str | Path,
+    val_npz_a: str | Path,
+    val_npz_b: str | Path,
+    out_stem: str | Path,
+    epochs: int = 200,
+    device_name: str = "auto",
+) -> dict[str, Any]:
+    train = load_three_way(train_npz_a, train_npz_b)
+    val = load_three_way(val_npz_a, val_npz_b)
+    x_train = multiway_features(train["probs_list"])
+    x_val = multiway_features(val["probs_list"])
+    y_train = np.stack(
+        [p.argmax(axis=1) == train["labels"] for p in train["probs_list"]], axis=1
+    ).astype(np.float32)
+    y_val = np.stack(
+        [p.argmax(axis=1) == val["labels"] for p in val["probs_list"]], axis=1
+    ).astype(np.float32)
+    n_models = len(train["probs_list"])
+    out_stem = Path(out_stem)
+    out_stem.parent.mkdir(parents=True, exist_ok=True)
+    results: dict[str, Any] = {}
+
+    # --- MLP (normalized features) ---
+    device = torch.device("cuda" if device_name == "auto" and torch.cuda.is_available() else "cpu")
+    mean = x_train.mean(axis=0, keepdims=True)
+    std = x_train.std(axis=0, keepdims=True) + 1.0e-6
+    xt = torch.from_numpy((x_train - mean) / std).to(device)
+    yt = torch.from_numpy(y_train).to(device)
+    xv = torch.from_numpy((x_val - mean) / std).to(device)
+    yv = torch.from_numpy(y_val).to(device)
+    pos_weight = ((1.0 - y_train.mean(axis=0)) / np.maximum(y_train.mean(axis=0), 1.0e-3))
+    pos_weight_t = torch.from_numpy(pos_weight.astype(np.float32)).to(device)
+    model = MultiwaySelectorMLP(x_train.shape[1], n_models).to(device)
+    opt = torch.optim.AdamW(model.parameters(), lr=1.0e-3, weight_decay=1.0e-4)
+    best_state = None
+    best_val = float("inf")
+    batch = 512
+    for _ in range(epochs):
+        model.train()
+        perm = torch.randperm(xt.shape[0], device=device)
+        for start in range(0, xt.shape[0], batch):
+            idx = perm[start : start + batch]
+            loss = nn.functional.binary_cross_entropy_with_logits(model(xt[idx]), yt[idx], pos_weight=pos_weight_t)
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            opt.step()
+        model.eval()
+        with torch.no_grad():
+            val_loss = float(nn.functional.binary_cross_entropy_with_logits(model(xv), yv, pos_weight=pos_weight_t).cpu())
+        if val_loss < best_val:
+            best_val = val_loss
+            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+    mlp_path = f"{out_stem}_mlp.pt"
+    torch.save(
+        {
+            "kind": "mlp",
+            "state_dict": best_state,
+            "feature_mean": mean.astype(np.float32),
+            "feature_std": std.astype(np.float32),
+            "in_dim": int(x_train.shape[1]),
+            "n_models": int(n_models),
+        },
+        mlp_path,
+    )
+    results["mlp"] = {"path": mlp_path, "best_val_loss": best_val}
+
+    # --- GBM (raw features, one binary head per model) ---
+    from sklearn.ensemble import HistGradientBoostingClassifier
+
+    gbm_models = []
+    for k in range(n_models):
+        gbm = HistGradientBoostingClassifier(
+            max_iter=400,
+            learning_rate=0.06,
+            early_stopping=True,
+            validation_fraction=0.15,
+            random_state=20260811,
+        )
+        gbm.fit(x_train, y_train[:, k])
+        gbm_models.append(gbm)
+    gbm_path = f"{out_stem}_gbm.pt"
+    torch.save(
+        {
+            "kind": "gbm",
+            "gbm_models": gbm_models,
+            "in_dim": int(x_train.shape[1]),
+            "n_models": int(n_models),
+        },
+        gbm_path,
+    )
+    val_acc_gbm = [
+        float((gbm.predict(x_val) == y_val[:, k]).mean()) for k, gbm in enumerate(gbm_models)
+    ]
+    results["gbm"] = {"path": gbm_path, "val_head_accuracy": val_acc_gbm}
+    return results
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    tr = sub.add_parser("train")
+    tr.add_argument("--npz-a", required=True, help="train NPZ of the v3v4 pair")
+    tr.add_argument("--npz-b", required=True, help="train NPZ of the v3v8 pair")
+    tr.add_argument("--val-npz-a", required=True)
+    tr.add_argument("--val-npz-b", required=True)
+    tr.add_argument("--out", required=True, help="output stem; writes <stem>_mlp.pt and <stem>_gbm.pt")
+    tr.add_argument("--epochs", type=int, default=200)
+
+    ev = sub.add_parser("eval")
+    ev.add_argument("--selector", required=True)
+    ev.add_argument("--npz-a", required=True)
+    ev.add_argument("--npz-b", required=True)
+    ev.add_argument("--margin", type=float, default=0.0)
+    ev.add_argument("--endpoint-margin", type=float, default=None)
+
+    sw = sub.add_parser("sweep")
+    sw.add_argument("--selector", required=True)
+    sw.add_argument("--npz-a", required=True)
+    sw.add_argument("--npz-b", required=True)
+    sw.add_argument("--margin-grid", nargs="*", type=float, default=[0.0, 0.05, 0.1, 0.15, 0.2])
+    sw.add_argument("--endpoint-grid", nargs="*", type=float, default=[0.0, 0.05, 0.1, 0.15, 0.2, 0.3])
+
+    args = parser.parse_args()
+    if args.command == "train":
+        result = train_multiway(args.npz_a, args.npz_b, args.val_npz_a, args.val_npz_b, args.out, args.epochs)
+    elif args.command == "eval":
+        bundle = torch.load(args.selector, map_location="cpu", weights_only=False)
+        data = load_three_way(args.npz_a, args.npz_b)
+        result = evaluate_bundle(bundle, data, args.margin, args.endpoint_margin)
+    else:
+        bundle = torch.load(args.selector, map_location="cpu", weights_only=False)
+        data = load_three_way(args.npz_a, args.npz_b)
+        rows = []
+        for margin in args.margin_grid:
+            for ep in args.endpoint_grid:
+                if ep < margin:
+                    continue  # endpoint margin below the base margin is not a constraint
+                rows.append(evaluate_bundle(bundle, data, margin, ep))
+        result = {"sweep": rows}
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == "__main__":
+    main()

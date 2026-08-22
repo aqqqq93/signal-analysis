@@ -24,6 +24,7 @@ from .train_stage2 import (
     make_candidate_provider,
 )
 from .train_takeover_selector import TakeoverSelectorMLP, selector_features
+from .train_multiway_selector import predict_model_choice
 from ifnet_stage1.simulation import sim_config_from_dict
 
 
@@ -34,10 +35,12 @@ DIFFICULT_SCENARIOS = {"crossing", "sinusoidal_fm", "tangent_or_overlap"}
 class P15PipelineConfig:
     active_checkpoint: str = "stage2_iccd/runs/active_count_simple_near_parallel/latest.pt"
     middle_active_checkpoint: str | None = None
+    middle_b_active_checkpoint: str | None = None
     middle_endpoint_confidence_threshold: float = 0.0
     middle_min_primary_confidence: float = 0.25
     takeover_selector_checkpoint: str | None = None
     takeover_threshold: float = 0.5
+    takeover_endpoint_threshold: float | None = None
     single_checkpoint: str = "stage2_iccd/runs/simple_single_component/latest.pt"
     multi_checkpoint: str = "stage2_iccd/runs/simple_multicomponent_long/latest.pt"
     local_jump_checkpoint: str = "stage2_iccd/runs/local_jump_segmented_p1/latest.pt"
@@ -127,39 +130,19 @@ class P15Stage2Pipeline:
         self.middle_active_model = None
         self.middle_stft_cfg = None
         if self.cfg.middle_active_checkpoint:
-            middle_ckpt = torch.load(
-                self.cfg.middle_active_checkpoint,
-                map_location=self.device,
-                weights_only=False,
+            self.middle_active_model, self.middle_stft_cfg = self._load_middle_active_model(
+                self.cfg.middle_active_checkpoint, "Middle"
             )
-            middle_model_cfg = active_count_config_from_dict(
-                middle_ckpt.get("model_cfg", middle_ckpt["config"].get("active_count"))
+        self.middle_b_active_model = None
+        self.middle_b_stft_cfg = None
+        if self.cfg.middle_b_active_checkpoint:
+            self.middle_b_active_model, self.middle_b_stft_cfg = self._load_middle_active_model(
+                self.cfg.middle_b_active_checkpoint, "Middle-B"
             )
-            # Heterogeneous-scale pairs (e.g. 3-scale primary + 4-scale middle)
-            # need per-model features; identical STFT configs share them.
-            if dict(middle_ckpt["config"].get("stft", {})) != dict(self.active_cfg.get("stft", {})):
-                self.middle_stft_cfg = stft_config_from_dict(middle_ckpt["config"]["stft"])
-            middle_names = tuple(
-                middle_ckpt.get(
-                    "active_count_names",
-                    active_count_names(
-                        middle_model_cfg.num_classes,
-                        include_reject_class=middle_model_cfg.include_reject_class,
-                    ),
-                )
-            )
-            if middle_names != self.active_names:
-                raise ValueError("Primary and middle active-count class names do not match.")
-            self.middle_active_model = ActiveCountClassifier(
-                feature_channels(self.middle_stft_cfg or self.stft_cfg),
-                middle_model_cfg,
-                num_classes=len(self.active_names),
-            ).to(self.device)
-            self.middle_active_model.load_state_dict(middle_ckpt["model"])
-            self.middle_active_model.eval()
         self.takeover_selector = None
         self.takeover_feature_mean = None
         self.takeover_feature_std = None
+        self.takeover_multiway_bundle = None
         if self.cfg.takeover_selector_checkpoint:
             if self.middle_active_model is None:
                 raise ValueError("A takeover selector requires middle_active_checkpoint to be set.")
@@ -168,11 +151,21 @@ class P15Stage2Pipeline:
                 map_location=self.device,
                 weights_only=False,
             )
-            self.takeover_selector = TakeoverSelectorMLP(int(bundle["in_dim"])).to(self.device)
-            self.takeover_selector.load_state_dict(bundle["model"])
-            self.takeover_selector.eval()
-            self.takeover_feature_mean = np.asarray(bundle["feature_mean"], dtype=np.float32)
-            self.takeover_feature_std = np.asarray(bundle["feature_std"], dtype=np.float32)
+            if "kind" in bundle:
+                # Multiway selector bundle (train_multiway_selector).
+                if bundle["kind"] != "mlp":
+                    raise ValueError("P15Stage2Pipeline supports only MLP multiway selectors.")
+                if int(bundle["n_models"]) != 3:
+                    raise ValueError(f"Unsupported multiway selector n_models={bundle['n_models']}.")
+                if self.middle_b_active_model is None:
+                    raise ValueError("A three-way selector requires middle_b_active_checkpoint to be set.")
+                self.takeover_multiway_bundle = bundle
+            else:
+                self.takeover_selector = TakeoverSelectorMLP(int(bundle["in_dim"])).to(self.device)
+                self.takeover_selector.load_state_dict(bundle["model"])
+                self.takeover_selector.eval()
+                self.takeover_feature_mean = np.asarray(bundle["feature_mean"], dtype=np.float32)
+                self.takeover_feature_std = np.asarray(bundle["feature_std"], dtype=np.float32)
         self.branches = {
             "single": Stage2Branch("single", self.cfg.single_checkpoint, self.device),
             "multi": Stage2Branch("multi", self.cfg.multi_checkpoint, self.device),
@@ -185,6 +178,41 @@ class P15Stage2Pipeline:
             self.branches["three"] = Stage2Branch("three", self.cfg.three_checkpoint, self.device)
         if self.cfg.variable_checkpoint:
             self.branches["variable"] = Stage2Branch("variable", self.cfg.variable_checkpoint, self.device)
+
+    def _load_middle_active_model(
+        self, checkpoint: str, tag: str
+    ) -> tuple[ActiveCountClassifier, Any | None]:
+        """Load a middle active-count specialist; returns (model, stft_cfg or None).
+
+        Heterogeneous-scale pairs (e.g. 3-scale primary + 4-scale middle) need
+        per-model features; identical STFT configs return None to share them.
+        """
+        middle_ckpt = torch.load(checkpoint, map_location=self.device, weights_only=False)
+        middle_model_cfg = active_count_config_from_dict(
+            middle_ckpt.get("model_cfg", middle_ckpt["config"].get("active_count"))
+        )
+        middle_stft_cfg = None
+        if dict(middle_ckpt["config"].get("stft", {})) != dict(self.active_cfg.get("stft", {})):
+            middle_stft_cfg = stft_config_from_dict(middle_ckpt["config"]["stft"])
+        middle_names = tuple(
+            middle_ckpt.get(
+                "active_count_names",
+                active_count_names(
+                    middle_model_cfg.num_classes,
+                    include_reject_class=middle_model_cfg.include_reject_class,
+                ),
+            )
+        )
+        if middle_names != self.active_names:
+            raise ValueError(f"{tag} and primary active-count class names do not match.")
+        model = ActiveCountClassifier(
+            feature_channels(middle_stft_cfg or self.stft_cfg),
+            middle_model_cfg,
+            num_classes=len(self.active_names),
+        ).to(self.device)
+        model.load_state_dict(middle_ckpt["model"])
+        model.eval()
+        return model, middle_stft_cfg
 
     @torch.no_grad()
     def run(
@@ -233,49 +261,78 @@ class P15Stage2Pipeline:
         logits = primary_logits
         middle_used = torch.zeros(signal.shape[0], device=signal.device, dtype=torch.bool)
         takeover_prob = None
+        multiway_choice = None
         if self.middle_active_model is not None:
             if self.middle_stft_cfg is not None:
                 middle_feats, _ = log_spectrogram(signal, self.middle_stft_cfg, fs)
             else:
                 middle_feats = feats
             middle_logits = self.middle_active_model(middle_feats)
-            if self.takeover_selector is not None:
-                # Learned takeover: the selector fully replaces the rule gate.
-                probs_primary = torch.softmax(primary_logits, dim=1).cpu().numpy()
-                probs_middle = torch.softmax(middle_logits, dim=1).cpu().numpy()
-                features = selector_features(probs_primary, probs_middle)
-                features = (features - self.takeover_feature_mean) / self.takeover_feature_std
-                takeover_prob = torch.sigmoid(
-                    self.takeover_selector(torch.from_numpy(features).to(self.device))
+            if self.takeover_multiway_bundle is not None:
+                # Three-way learned selector: pick among primary / middle-A / middle-B.
+                if self.middle_b_stft_cfg is not None:
+                    middle_b_feats, _ = log_spectrogram(signal, self.middle_b_stft_cfg, fs)
+                else:
+                    middle_b_feats = feats
+                middle_b_logits = self.middle_b_active_model(middle_b_feats)
+                probs_list = [
+                    torch.softmax(primary_logits, dim=1).cpu().numpy(),
+                    torch.softmax(middle_logits, dim=1).cpu().numpy(),
+                    torch.softmax(middle_b_logits, dim=1).cpu().numpy(),
+                ]
+                choice, scores = predict_model_choice(
+                    self.takeover_multiway_bundle,
+                    probs_list,
+                    float(self.cfg.takeover_threshold),
+                    self.cfg.takeover_endpoint_threshold,
+                )
+                choice_t = torch.from_numpy(choice).to(signal.device)
+                stacked = torch.stack([primary_logits, middle_logits, middle_b_logits], dim=1)
+                gather_index = choice_t.view(-1, 1, 1).expand(-1, 1, stacked.shape[2])
+                logits = stacked.gather(1, gather_index).squeeze(1)
+                middle_used = choice_t != 0
+                multiway_choice = choice_t
+                takeover_prob = torch.from_numpy(
+                    scores[np.arange(scores.shape[0]), choice].astype(np.float32)
                 ).to(signal.device)
-                middle_used = takeover_prob > float(self.cfg.takeover_threshold)
             else:
-                primary_probs = torch.softmax(primary_logits, dim=1)
-                primary_confidence, primary_class = primary_probs.max(dim=1)
-                primary_count = torch.tensor(
-                    [
-                        _active_name_to_count(self.active_names[int(index)])
-                        for index in primary_class.detach().cpu().tolist()
-                    ],
-                    device=signal.device,
-                    dtype=torch.long,
-                )
-                middle_used = (
-                    (primary_count >= 2)
-                    & (primary_count <= 5)
-                    & (
-                        primary_confidence
-                        >= float(self.cfg.middle_min_primary_confidence)
+                if self.takeover_selector is not None:
+                    # Learned takeover: the selector fully replaces the rule gate.
+                    probs_primary = torch.softmax(primary_logits, dim=1).cpu().numpy()
+                    probs_middle = torch.softmax(middle_logits, dim=1).cpu().numpy()
+                    features = selector_features(probs_primary, probs_middle)
+                    features = (features - self.takeover_feature_mean) / self.takeover_feature_std
+                    takeover_prob = torch.sigmoid(
+                        self.takeover_selector(torch.from_numpy(features).to(self.device))
+                    ).to(signal.device)
+                    middle_used = takeover_prob > float(self.cfg.takeover_threshold)
+                else:
+                    primary_probs = torch.softmax(primary_logits, dim=1)
+                    primary_confidence, primary_class = primary_probs.max(dim=1)
+                    primary_count = torch.tensor(
+                        [
+                            _active_name_to_count(self.active_names[int(index)])
+                            for index in primary_class.detach().cpu().tolist()
+                        ],
+                        device=signal.device,
+                        dtype=torch.long,
                     )
-                )
-                middle_used = middle_used | (
-                    ((primary_count == 1) | (primary_count == 6))
-                    & (
-                        primary_confidence
-                        < float(self.cfg.middle_endpoint_confidence_threshold)
+                    middle_used = (
+                        (primary_count >= 2)
+                        & (primary_count <= 5)
+                        & (
+                            primary_confidence
+                            >= float(self.cfg.middle_min_primary_confidence)
+                        )
                     )
-                )
-            logits = torch.where(middle_used[:, None], middle_logits, primary_logits)
+                    middle_used = middle_used | (
+                        ((primary_count == 1) | (primary_count == 6))
+                        & (
+                            primary_confidence
+                            < float(self.cfg.middle_endpoint_confidence_threshold)
+                        )
+                    )
+                logits = torch.where(middle_used[:, None], middle_logits, primary_logits)
         probs = torch.softmax(logits, dim=1)
         pred_class = probs.argmax(dim=1)
         active_pred = torch.tensor(
@@ -339,6 +396,7 @@ class P15Stage2Pipeline:
             "active_probs": probs,
             "middle_active_used": middle_used,
             "middle_takeover_prob": takeover_prob,
+            "multiway_choice": multiway_choice,
             "second_peak_rate": second_peak_rate,
             "second_peak_ratio": second_peak_ratio,
         }
