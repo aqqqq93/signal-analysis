@@ -24,6 +24,7 @@ from .active_count import (
     active_count_config_from_dict,
     active_count_labels,
     active_count_names,
+    compute_peak_count_features,
 )
 from .train_active_count import inject_ood_samples, set_seed
 
@@ -70,6 +71,8 @@ def export_takeover_data(
 
     probs_primary: list[np.ndarray] = []
     probs_middle: list[np.ndarray] = []
+    tf_primary: list[np.ndarray] = []
+    tf_middle: list[np.ndarray] = []
     labels_all: list[np.ndarray] = []
     scenario_all: list[str] = []
     active_all: list[int] = []
@@ -88,6 +91,9 @@ def export_takeover_data(
         )
         pp = torch.softmax(model(feats), dim=1).cpu().numpy()
         pm = torch.softmax(middle_model(middle_feats), dim=1).cpu().numpy()
+        # Ridge-structure TF features per model's own STFT view (G5 selector enrichment).
+        tf_primary.append(compute_peak_count_features(feats, 8).cpu().numpy())
+        tf_middle.append(compute_peak_count_features(middle_feats, 8).cpu().numpy())
         probs_primary.append(pp)
         probs_middle.append(pm)
         labels_all.append(labels.cpu().numpy())
@@ -127,6 +133,8 @@ def export_takeover_data(
     payload = {
         "probs_primary": np.concatenate(probs_primary, axis=0).astype(np.float32),
         "probs_middle": np.concatenate(probs_middle, axis=0).astype(np.float32),
+        "tf_primary": np.concatenate(tf_primary, axis=0).astype(np.float32),
+        "tf_middle": np.concatenate(tf_middle, axis=0).astype(np.float32),
         "labels": np.concatenate(labels_all, axis=0).astype(np.int64),
         "scenario": np.asarray(scenario_all),
         "active_components": np.asarray(active_all, dtype=np.int64),

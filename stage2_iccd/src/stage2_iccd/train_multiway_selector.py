@@ -34,7 +34,9 @@ def load_multiway(npz_paths: list[str | Path]) -> dict[str, np.ndarray]:
 
     The first NPZ provides the primary probs; every NPZ (including the first)
     contributes its middle probs as one ensemble member. All NPZs must share
-    identical labels/kinds and identical primary probs.
+    identical labels/kinds and identical primary probs. When the exports carry
+    ridge-structure TF features (tf_primary/tf_middle arrays), they are
+    returned as tf_list aligned with probs_list; otherwise tf_list is None.
     """
     datas = [np.load(p, allow_pickle=True) for p in npz_paths]
     labels = datas[0]["labels"]
@@ -48,7 +50,10 @@ def load_multiway(npz_paths: list[str | Path]) -> dict[str, np.ndarray]:
         if not np.allclose(d["probs_primary"], primary, atol=1.0e-6):
             raise ValueError("Primary probs differ between NPZ files.")
     probs_list = [primary] + [d["probs_middle"] for d in datas]
-    return {"probs_list": probs_list, "labels": labels, "kind": kind}
+    tf_list = None
+    if "tf_primary" in datas[0].files and all("tf_middle" in d.files for d in datas):
+        tf_list = [datas[0]["tf_primary"]] + [d["tf_middle"] for d in datas]
+    return {"probs_list": probs_list, "labels": labels, "kind": kind, "tf_list": tf_list}
 
 
 def load_three_way(npz_a: str | Path, npz_b: str | Path) -> dict[str, np.ndarray]:
@@ -56,8 +61,12 @@ def load_three_way(npz_a: str | Path, npz_b: str | Path) -> dict[str, np.ndarray
     return load_multiway([npz_a, npz_b])
 
 
-def multiway_features(probs_list: list[np.ndarray]) -> np.ndarray:
-    """Per-model softmax + engineered features + pairwise disagreement flags."""
+def multiway_features(probs_list: list[np.ndarray], tf_list: list[np.ndarray] | None = None) -> np.ndarray:
+    """Per-model softmax + engineered features + pairwise disagreement flags.
+
+    When tf_list is given, each model's ridge-structure TF features
+    (compute_peak_count_features on its own STFT view) are appended.
+    """
 
     def _eng(probs: np.ndarray) -> np.ndarray:
         s = np.sort(probs, axis=1)
@@ -73,6 +82,8 @@ def multiway_features(probs_list: list[np.ndarray]) -> np.ndarray:
     for i in range(len(preds)):
         for j in range(i + 1, len(preds)):
             parts.append((preds[i] != preds[j]).astype(np.float32)[:, None])
+    if tf_list is not None:
+        parts.extend(tf_list)
     return np.concatenate(parts, axis=1).astype(np.float32)
 
 
@@ -97,10 +108,22 @@ def predict_model_choice(
     probs_list: list[np.ndarray],
     margin: float,
     endpoint_margin: float | None = None,
+    tf_list: list[np.ndarray] | None = None,
+    use_calibration: bool = True,
     device_name: str = "auto",
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Return (chosen model index per sample, per-model P(correct) scores)."""
-    feats = multiway_features(probs_list)
+    """Return (chosen model index per sample, per-model P(correct) scores).
+
+    Bundles trained with TF features (use_tf_features) require tf_list aligned
+    with probs_list. Bundles carrying head_temperatures apply them to the
+    logits before the sigmoid unless use_calibration=False.
+    """
+    if bundle.get("use_tf_features"):
+        if tf_list is None:
+            raise ValueError("This selector was trained with TF features; tf_list is required.")
+        feats = multiway_features(probs_list, tf_list)
+    else:
+        feats = multiway_features(probs_list)
     if bundle["kind"] == "mlp":
         device = torch.device("cuda" if device_name == "auto" and torch.cuda.is_available() else "cpu")
         feats_n = (feats - bundle["feature_mean"]) / bundle["feature_std"]
@@ -108,7 +131,11 @@ def predict_model_choice(
         model.load_state_dict(bundle["state_dict"])
         model.eval()
         with torch.no_grad():
-            scores = torch.sigmoid(model(torch.from_numpy(feats_n).to(device))).cpu().numpy()
+            logits = model(torch.from_numpy(feats_n).to(device))
+            temps = bundle.get("head_temperatures")
+            if use_calibration and temps is not None:
+                logits = logits / torch.as_tensor(np.asarray(temps, dtype=np.float32), device=device)
+            scores = torch.sigmoid(logits).cpu().numpy()
     elif bundle["kind"] == "gbm":
         scores = np.stack(
             [gbm.predict_proba(feats)[:, 1] for gbm in bundle["gbm_models"]],
@@ -125,13 +152,38 @@ def predict_model_choice(
     return choice, scores
 
 
+def _fit_head_temperatures(logits: np.ndarray, targets: np.ndarray) -> np.ndarray:
+    """Per-head scalar temperature minimizing binary cross-entropy on the given set."""
+    grid = np.arange(0.25, 4.01, 0.05, dtype=np.float32)
+    temps = np.ones(logits.shape[1], dtype=np.float32)
+    for k in range(logits.shape[1]):
+        y = targets[:, k]
+        best_t, best_loss = 1.0, float("inf")
+        for t in grid:
+            p = 1.0 / (1.0 + np.exp(-logits[:, k] / t))
+            p = np.clip(p, 1.0e-7, 1.0 - 1.0e-7)
+            loss = float(-(y * np.log(p) + (1.0 - y) * np.log(1.0 - p)).mean())
+            if loss < best_loss:
+                best_loss, best_t = loss, float(t)
+        temps[k] = best_t
+    return temps
+
+
 def evaluate_bundle(
     bundle: dict[str, Any],
     data: dict[str, np.ndarray],
     margin: float,
     endpoint_margin: float | None = None,
+    use_calibration: bool = True,
 ) -> dict[str, Any]:
-    choice, _ = predict_model_choice(bundle, data["probs_list"], margin, endpoint_margin)
+    choice, _ = predict_model_choice(
+        bundle,
+        data["probs_list"],
+        margin,
+        endpoint_margin,
+        tf_list=data.get("tf_list"),
+        use_calibration=use_calibration,
+    )
     preds_per_model = np.stack([p.argmax(axis=1) for p in data["probs_list"]], axis=1)
     preds = preds_per_model[np.arange(choice.shape[0]), choice]
     labels = data["labels"]
@@ -160,8 +212,9 @@ def train_multiway(
 ) -> dict[str, Any]:
     train = load_multiway(train_npzs)
     val = load_multiway(val_npzs)
-    x_train = multiway_features(train["probs_list"])
-    x_val = multiway_features(val["probs_list"])
+    use_tf = train.get("tf_list") is not None and val.get("tf_list") is not None
+    x_train = multiway_features(train["probs_list"], train.get("tf_list") if use_tf else None)
+    x_val = multiway_features(val["probs_list"], val.get("tf_list") if use_tf else None)
     y_train = np.stack(
         [p.argmax(axis=1) == train["labels"] for p in train["probs_list"]], axis=1
     ).astype(np.float32)
@@ -203,6 +256,12 @@ def train_multiway(
         if val_loss < best_val:
             best_val = val_loss
             best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+    # Per-head temperature scaling fitted on the TRAIN set (val stays selection-only).
+    model.load_state_dict(best_state)
+    model.eval()
+    with torch.no_grad():
+        train_logits = model(xt).cpu().numpy()
+    head_temperatures = _fit_head_temperatures(train_logits, y_train)
     mlp_path = f"{out_stem}_mlp.pt"
     torch.save(
         {
@@ -212,10 +271,12 @@ def train_multiway(
             "feature_std": std.astype(np.float32),
             "in_dim": int(x_train.shape[1]),
             "n_models": int(n_models),
+            "use_tf_features": bool(use_tf),
+            "head_temperatures": head_temperatures,
         },
         mlp_path,
     )
-    results["mlp"] = {"path": mlp_path, "best_val_loss": best_val}
+    results["mlp"] = {"path": mlp_path, "best_val_loss": best_val, "head_temperatures": head_temperatures.tolist()}
 
     # --- GBM (raw features, one binary head per model) ---
     from sklearn.ensemble import HistGradientBoostingClassifier
@@ -238,6 +299,7 @@ def train_multiway(
             "gbm_models": gbm_models,
             "in_dim": int(x_train.shape[1]),
             "n_models": int(n_models),
+            "use_tf_features": bool(use_tf),
         },
         gbm_path,
     )
@@ -263,12 +325,14 @@ def main() -> None:
     ev.add_argument("--npz", nargs="+", required=True)
     ev.add_argument("--margin", type=float, default=0.0)
     ev.add_argument("--endpoint-margin", type=float, default=None)
+    ev.add_argument("--no-calib", action="store_true", help="ignore head_temperatures (ablation)")
 
     sw = sub.add_parser("sweep")
     sw.add_argument("--selector", required=True)
     sw.add_argument("--npz", nargs="+", required=True)
     sw.add_argument("--margin-grid", nargs="*", type=float, default=[0.0, 0.05, 0.1, 0.15, 0.2])
     sw.add_argument("--endpoint-grid", nargs="*", type=float, default=[0.0, 0.05, 0.1, 0.15, 0.2, 0.3])
+    sw.add_argument("--no-calib", action="store_true", help="ignore head_temperatures (ablation)")
 
     args = parser.parse_args()
     if args.command == "train":
@@ -276,7 +340,7 @@ def main() -> None:
     elif args.command == "eval":
         bundle = torch.load(args.selector, map_location="cpu", weights_only=False)
         data = load_multiway(args.npz)
-        result = evaluate_bundle(bundle, data, args.margin, args.endpoint_margin)
+        result = evaluate_bundle(bundle, data, args.margin, args.endpoint_margin, use_calibration=not args.no_calib)
     else:
         bundle = torch.load(args.selector, map_location="cpu", weights_only=False)
         data = load_multiway(args.npz)
@@ -285,7 +349,7 @@ def main() -> None:
             for ep in args.endpoint_grid:
                 if ep < margin:
                     continue  # endpoint margin below the base margin is not a constraint
-                rows.append(evaluate_bundle(bundle, data, margin, ep))
+                rows.append(evaluate_bundle(bundle, data, margin, ep, use_calibration=not args.no_calib))
         result = {"sweep": rows}
     print(json.dumps(result, indent=2))
 

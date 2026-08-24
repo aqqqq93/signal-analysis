@@ -288,6 +288,7 @@ class P15Stage2Pipeline:
             if self.takeover_multiway_bundle is not None:
                 # Multiway learned selector: primary + configured middles in A/B/C member order.
                 member_logits = [primary_logits, middle_logits]
+                member_feats = [feats, middle_feats]
                 for slot_model, slot_stft in (
                     (self.middle_b_active_model, self.middle_b_stft_cfg),
                     (self.middle_c_active_model, self.middle_c_stft_cfg),
@@ -298,13 +299,21 @@ class P15Stage2Pipeline:
                         slot_feats, _ = log_spectrogram(signal, slot_stft, fs)
                     else:
                         slot_feats = feats
+                    member_feats.append(slot_feats)
                     member_logits.append(slot_model(slot_feats))
                 probs_list = [torch.softmax(member, dim=1).cpu().numpy() for member in member_logits]
+                tf_list = None
+                if self.takeover_multiway_bundle.get("use_tf_features"):
+                    tf_list = [
+                        compute_peak_count_features(member_feat, 8).cpu().numpy()
+                        for member_feat in member_feats
+                    ]
                 choice, scores = predict_model_choice(
                     self.takeover_multiway_bundle,
                     probs_list,
                     float(self.cfg.takeover_threshold),
                     self.cfg.takeover_endpoint_threshold,
+                    tf_list=tf_list,
                 )
                 choice_t = torch.from_numpy(choice).to(signal.device)
                 stacked = torch.stack(member_logits, dim=1)

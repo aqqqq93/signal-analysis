@@ -27,9 +27,9 @@
     "previous_takeover_selector_checkpoint": "stage2_iccd/runs/takeover/selector3_v3v4v8_mlp.pt",
     "previous_takeover_selector_sha256": "84783472D2C5933C3C35F403BD65E683DE5CF964596AD69FD3F2CCEC91433810",
     "pipeline_implementation": "stage2_iccd/src/stage2_iccd/pipeline.py",
-    "pipeline_sha256": "6B723E0181F70597D93B92D4FCF7C9E2452E090C59F8815CF11D6DC6078970E1",
-    "pipeline_previous_sha256": "718F65A336D977F76CD102932AF6F1E8C2E01D20CBDC12EF6B3419F3DB883D13",
-    "pipeline_change_reason": "2026-08-24 additive extension: optional middle_c slot (four-way selector support). Admitted three-way and two-way paths behavior-identical (pointwise re-verified on frozen seed 20260817).",
+    "pipeline_sha256": "E8076E2186E9465E6D29D36D95D0B83ABE2B5B88DA2F4AD795EBB0658CFF6275",
+    "pipeline_previous_sha256": "6B723E0181F70597D93B92D4FCF7C9E2452E090C59F8815CF11D6DC6078970E1",
+    "pipeline_change_reason": "2026-08-24 additive extension: optional TF ridge features for selectors trained with use_tf_features (G5). Admitted four-way path behavior-identical (pointwise re-verified on frozen seed 20260817: overall 54.72/K2-5 47.08/OOD 100); two-way path also re-verified (50.00/42.08/100). The TF-trained selector4tf was evaluated and archived (strongest K2-5 49.74 but K6 regression); admission unchanged.",
     "reason": "2026-08-24: blind-set-3 admission upgraded to the four-way stack (v3 + v4 + v5 + v8 + selector4x_v3v4v5v8_mlp, multiway margin rule; margin=0.2, endpoint_margin=0.3 fixed on validation seed 20260812, no test-seed tuning; selector trained on seeds 20260811+20260813, 23680 samples/pair). Passed all acceptance gates: frozen 20260817 overall 54.72/K2-5 47.08/OOD 100, fresh 20260823 54.03/46.72/OOD 100, pipeline-level pointwise equivalence (choice/preds/metrics, 2960 samples), and 5/5 known-count real-data regression. K6 recall 58.75, K1 81.25. takeover_threshold is the score margin by which a non-primary model's P(correct) must beat the primary's; the endpoint margin applies when the primary predicts K1/K6. Gate thresholds retained as defaults for selector-less operation. History: 2026-08-22 three-way admission (selector3_v3v4v8 @ margin 0.2, frozen 52.81/45.63/OOD 100); 2026-08-21 two-way selector admission (selector_v3v4 @ T=0.5, frozen 50.00/42.08/OOD 100); original 0.25 confidence gate promotion improved blind metrics, retained 100% OOD rejection, passed 5/5 regression."
   },
   "signed_iq": {

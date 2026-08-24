@@ -73,7 +73,7 @@ def main() -> int:
         raise ValueError("middle-checkpoints count must equal ensemble members minus the primary.")
     bundle = torch.load(args.selector, map_location="cpu", weights_only=False)
     choice_off, scores_off = predict_model_choice(
-        bundle, data["probs_list"], args.margin, args.endpoint_margin
+        bundle, data["probs_list"], args.margin, args.endpoint_margin, tf_list=data.get("tf_list")
     )
     preds_per_model = np.stack([p.argmax(axis=1) for p in data["probs_list"]], axis=1)
     preds_off = preds_per_model[np.arange(choice_off.shape[0]), choice_off]
