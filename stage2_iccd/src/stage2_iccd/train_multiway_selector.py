@@ -29,21 +29,31 @@ from torch import nn
 from .train_takeover_selector import _metrics
 
 
+def load_multiway(npz_paths: list[str | Path]) -> dict[str, np.ndarray]:
+    """Load N export NPZs into aligned per-model probabilities.
+
+    The first NPZ provides the primary probs; every NPZ (including the first)
+    contributes its middle probs as one ensemble member. All NPZs must share
+    identical labels/kinds and identical primary probs.
+    """
+    datas = [np.load(p, allow_pickle=True) for p in npz_paths]
+    labels = datas[0]["labels"]
+    kind = datas[0]["kind"].astype(str)
+    primary = datas[0]["probs_primary"]
+    for d in datas[1:]:
+        if not np.array_equal(d["labels"], labels):
+            raise ValueError("Label mismatch between NPZ files.")
+        if not np.array_equal(d["kind"].astype(str), kind):
+            raise ValueError("Kind mismatch between NPZ files.")
+        if not np.allclose(d["probs_primary"], primary, atol=1.0e-6):
+            raise ValueError("Primary probs differ between NPZ files.")
+    probs_list = [primary] + [d["probs_middle"] for d in datas]
+    return {"probs_list": probs_list, "labels": labels, "kind": kind}
+
+
 def load_three_way(npz_a: str | Path, npz_b: str | Path) -> dict[str, np.ndarray]:
-    """Load a (v3v4, v3v8) NPZ pair into aligned per-model probabilities."""
-    a = np.load(npz_a, allow_pickle=True)
-    b = np.load(npz_b, allow_pickle=True)
-    if not np.array_equal(a["labels"], b["labels"]):
-        raise ValueError("Label mismatch between NPZ pair.")
-    if not np.array_equal(a["kind"].astype(str), b["kind"].astype(str)):
-        raise ValueError("Kind mismatch between NPZ pair.")
-    if not np.allclose(a["probs_primary"], b["probs_primary"], atol=1.0e-6):
-        raise ValueError("Primary (v3) probs differ between NPZ pair.")
-    return {
-        "probs_list": [a["probs_primary"], a["probs_middle"], b["probs_middle"]],
-        "labels": a["labels"],
-        "kind": a["kind"].astype(str),
-    }
+    """Backward-compatible two-NPZ loader (primary + two members)."""
+    return load_multiway([npz_a, npz_b])
 
 
 def multiway_features(probs_list: list[np.ndarray]) -> np.ndarray:
@@ -132,26 +142,24 @@ def evaluate_bundle(
         {
             "margin": float(margin),
             "endpoint_margin": (None if endpoint_margin is None else float(endpoint_margin)),
-            "pick_rate_primary": float((choice[indom] == 0).mean()),
-            "pick_rate_middle_a": float((choice[indom] == 1).mean()),
-            "pick_rate_middle_b": float((choice[indom] == 2).mean()),
             "kind": str(bundle["kind"]),
         }
     )
+    for k in range(len(data["probs_list"])):
+        key = "pick_rate_primary" if k == 0 else f"pick_rate_member_{k}"
+        result[key] = float((choice[indom] == k).mean())
     return result
 
 
 def train_multiway(
-    train_npz_a: str | Path,
-    train_npz_b: str | Path,
-    val_npz_a: str | Path,
-    val_npz_b: str | Path,
+    train_npzs: list[str | Path],
+    val_npzs: list[str | Path],
     out_stem: str | Path,
     epochs: int = 200,
     device_name: str = "auto",
 ) -> dict[str, Any]:
-    train = load_three_way(train_npz_a, train_npz_b)
-    val = load_three_way(val_npz_a, val_npz_b)
+    train = load_multiway(train_npzs)
+    val = load_multiway(val_npzs)
     x_train = multiway_features(train["probs_list"])
     x_val = multiway_features(val["probs_list"])
     y_train = np.stack(
@@ -245,37 +253,33 @@ def main() -> None:
     sub = parser.add_subparsers(dest="command", required=True)
 
     tr = sub.add_parser("train")
-    tr.add_argument("--npz-a", required=True, help="train NPZ of the v3v4 pair")
-    tr.add_argument("--npz-b", required=True, help="train NPZ of the v3v8 pair")
-    tr.add_argument("--val-npz-a", required=True)
-    tr.add_argument("--val-npz-b", required=True)
+    tr.add_argument("--npz", nargs="+", required=True, help="train NPZs, one per ensemble pair (v3vX)")
+    tr.add_argument("--val-npz", nargs="+", required=True, help="validation NPZs, same pairs and order")
     tr.add_argument("--out", required=True, help="output stem; writes <stem>_mlp.pt and <stem>_gbm.pt")
     tr.add_argument("--epochs", type=int, default=200)
 
     ev = sub.add_parser("eval")
     ev.add_argument("--selector", required=True)
-    ev.add_argument("--npz-a", required=True)
-    ev.add_argument("--npz-b", required=True)
+    ev.add_argument("--npz", nargs="+", required=True)
     ev.add_argument("--margin", type=float, default=0.0)
     ev.add_argument("--endpoint-margin", type=float, default=None)
 
     sw = sub.add_parser("sweep")
     sw.add_argument("--selector", required=True)
-    sw.add_argument("--npz-a", required=True)
-    sw.add_argument("--npz-b", required=True)
+    sw.add_argument("--npz", nargs="+", required=True)
     sw.add_argument("--margin-grid", nargs="*", type=float, default=[0.0, 0.05, 0.1, 0.15, 0.2])
     sw.add_argument("--endpoint-grid", nargs="*", type=float, default=[0.0, 0.05, 0.1, 0.15, 0.2, 0.3])
 
     args = parser.parse_args()
     if args.command == "train":
-        result = train_multiway(args.npz_a, args.npz_b, args.val_npz_a, args.val_npz_b, args.out, args.epochs)
+        result = train_multiway(args.npz, args.val_npz, args.out, args.epochs)
     elif args.command == "eval":
         bundle = torch.load(args.selector, map_location="cpu", weights_only=False)
-        data = load_three_way(args.npz_a, args.npz_b)
+        data = load_multiway(args.npz)
         result = evaluate_bundle(bundle, data, args.margin, args.endpoint_margin)
     else:
         bundle = torch.load(args.selector, map_location="cpu", weights_only=False)
-        data = load_three_way(args.npz_a, args.npz_b)
+        data = load_multiway(args.npz)
         rows = []
         for margin in args.margin_grid:
             for ep in args.endpoint_grid:

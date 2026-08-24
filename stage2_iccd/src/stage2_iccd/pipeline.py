@@ -36,6 +36,7 @@ class P15PipelineConfig:
     active_checkpoint: str = "stage2_iccd/runs/active_count_simple_near_parallel/latest.pt"
     middle_active_checkpoint: str | None = None
     middle_b_active_checkpoint: str | None = None
+    middle_c_active_checkpoint: str | None = None
     middle_endpoint_confidence_threshold: float = 0.0
     middle_min_primary_confidence: float = 0.25
     takeover_selector_checkpoint: str | None = None
@@ -139,6 +140,12 @@ class P15Stage2Pipeline:
             self.middle_b_active_model, self.middle_b_stft_cfg = self._load_middle_active_model(
                 self.cfg.middle_b_active_checkpoint, "Middle-B"
             )
+        self.middle_c_active_model = None
+        self.middle_c_stft_cfg = None
+        if self.cfg.middle_c_active_checkpoint:
+            self.middle_c_active_model, self.middle_c_stft_cfg = self._load_middle_active_model(
+                self.cfg.middle_c_active_checkpoint, "Middle-C"
+            )
         self.takeover_selector = None
         self.takeover_feature_mean = None
         self.takeover_feature_std = None
@@ -155,10 +162,20 @@ class P15Stage2Pipeline:
                 # Multiway selector bundle (train_multiway_selector).
                 if bundle["kind"] != "mlp":
                     raise ValueError("P15Stage2Pipeline supports only MLP multiway selectors.")
-                if int(bundle["n_models"]) != 3:
-                    raise ValueError(f"Unsupported multiway selector n_models={bundle['n_models']}.")
-                if self.middle_b_active_model is None:
-                    raise ValueError("A three-way selector requires middle_b_active_checkpoint to be set.")
+                n_models = int(bundle["n_models"])
+                n_slots = sum(
+                    slot is not None
+                    for slot in (
+                        self.middle_active_model,
+                        self.middle_b_active_model,
+                        self.middle_c_active_model,
+                    )
+                )
+                if n_models != 1 + n_slots:
+                    raise ValueError(
+                        f"Multiway selector expects {n_models} members but {1 + n_slots} models are "
+                        "configured (primary + middle/middle_b/middle_c in member order)."
+                    )
                 self.takeover_multiway_bundle = bundle
             else:
                 self.takeover_selector = TakeoverSelectorMLP(int(bundle["in_dim"])).to(self.device)
@@ -269,17 +286,20 @@ class P15Stage2Pipeline:
                 middle_feats = feats
             middle_logits = self.middle_active_model(middle_feats)
             if self.takeover_multiway_bundle is not None:
-                # Three-way learned selector: pick among primary / middle-A / middle-B.
-                if self.middle_b_stft_cfg is not None:
-                    middle_b_feats, _ = log_spectrogram(signal, self.middle_b_stft_cfg, fs)
-                else:
-                    middle_b_feats = feats
-                middle_b_logits = self.middle_b_active_model(middle_b_feats)
-                probs_list = [
-                    torch.softmax(primary_logits, dim=1).cpu().numpy(),
-                    torch.softmax(middle_logits, dim=1).cpu().numpy(),
-                    torch.softmax(middle_b_logits, dim=1).cpu().numpy(),
-                ]
+                # Multiway learned selector: primary + configured middles in A/B/C member order.
+                member_logits = [primary_logits, middle_logits]
+                for slot_model, slot_stft in (
+                    (self.middle_b_active_model, self.middle_b_stft_cfg),
+                    (self.middle_c_active_model, self.middle_c_stft_cfg),
+                ):
+                    if slot_model is None:
+                        continue
+                    if slot_stft is not None:
+                        slot_feats, _ = log_spectrogram(signal, slot_stft, fs)
+                    else:
+                        slot_feats = feats
+                    member_logits.append(slot_model(slot_feats))
+                probs_list = [torch.softmax(member, dim=1).cpu().numpy() for member in member_logits]
                 choice, scores = predict_model_choice(
                     self.takeover_multiway_bundle,
                     probs_list,
@@ -287,7 +307,7 @@ class P15Stage2Pipeline:
                     self.cfg.takeover_endpoint_threshold,
                 )
                 choice_t = torch.from_numpy(choice).to(signal.device)
-                stacked = torch.stack([primary_logits, middle_logits, middle_b_logits], dim=1)
+                stacked = torch.stack(member_logits, dim=1)
                 gather_index = choice_t.view(-1, 1, 1).expand(-1, 1, stacked.shape[2])
                 logits = stacked.gather(1, gather_index).squeeze(1)
                 middle_used = choice_t != 0

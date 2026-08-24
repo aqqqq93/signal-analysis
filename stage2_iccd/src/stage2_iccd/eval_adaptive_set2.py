@@ -35,6 +35,7 @@ def evaluate(
     takeover_selector: str | Path | None = None,
     takeover_threshold: float = 0.5,
     middle_b_active_checkpoint: str | Path | None = None,
+    middle_c_active_checkpoint: str | Path | None = None,
     takeover_endpoint_threshold: float | None = None,
 ) -> dict[str, Any]:
     repo = Path(repo_root).resolve()
@@ -50,6 +51,11 @@ def evaluate(
         middle_b_active_checkpoint=(
             str((repo / middle_b_active_checkpoint).resolve())
             if middle_b_active_checkpoint is not None
+            else None
+        ),
+        middle_c_active_checkpoint=(
+            str((repo / middle_c_active_checkpoint).resolve())
+            if middle_c_active_checkpoint is not None
             else None
         ),
         takeover_selector_checkpoint=(
@@ -161,6 +167,8 @@ def evaluate(
             payload["takeover_endpoint_threshold"] = float(takeover_endpoint_threshold)
     if middle_b_active_checkpoint is not None:
         payload["middle_b_active_checkpoint"] = str((repo / middle_b_active_checkpoint).resolve())
+    if middle_c_active_checkpoint is not None:
+        payload["middle_c_active_checkpoint"] = str((repo / middle_c_active_checkpoint).resolve())
     output.mkdir(parents=True, exist_ok=True)
     (output / "summary.json").write_text(
         json.dumps(payload, ensure_ascii=False, indent=2),
@@ -228,6 +236,7 @@ def main() -> None:
     parser.add_argument("--active-checkpoint", required=True)
     parser.add_argument("--middle-active-checkpoint", default=None)
     parser.add_argument("--middle-b-active-checkpoint", default=None)
+    parser.add_argument("--middle-c-active-checkpoint", default=None)
     parser.add_argument("--takeover-selector", default=None)
     parser.add_argument("--takeover-threshold", type=float, default=0.5)
     parser.add_argument("--takeover-endpoint-threshold", type=float, default=None)
@@ -246,6 +255,7 @@ def main() -> None:
         takeover_selector=args.takeover_selector,
         takeover_threshold=args.takeover_threshold,
         middle_b_active_checkpoint=args.middle_b_active_checkpoint,
+        middle_c_active_checkpoint=args.middle_c_active_checkpoint,
         takeover_endpoint_threshold=args.takeover_endpoint_threshold,
     )
     print(json.dumps(payload["summary"], ensure_ascii=False, indent=2))

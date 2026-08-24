@@ -39,18 +39,18 @@ from stage2_iccd.active_count import (
 )
 from stage2_iccd.pipeline import P15PipelineConfig, P15Stage2Pipeline
 from stage2_iccd.train_active_count import inject_ood_samples, set_seed
-from stage2_iccd.train_multiway_selector import load_three_way, predict_model_choice
+from stage2_iccd.train_multiway_selector import load_multiway, predict_model_choice
 from stage2_iccd.train_takeover_selector import _metrics
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--checkpoint", required=True)
-    parser.add_argument("--middle-checkpoint", required=True)
-    parser.add_argument("--middle-b-checkpoint", required=True)
+    parser.add_argument("--middle-checkpoints", nargs="+", required=True,
+                        help="middle checkpoints in selector member order (A=v4, B=v5, C=v8 for the 4-way stack)")
     parser.add_argument("--selector", required=True)
-    parser.add_argument("--npz-a", required=True)
-    parser.add_argument("--npz-b", required=True)
+    parser.add_argument("--npz", nargs="+", required=True,
+                        help="export NPZs, one per ensemble pair, in the same member order")
     parser.add_argument("--evaluation-seed", type=int, required=True)
     parser.add_argument("--margin", type=float, default=0.2)
     parser.add_argument("--endpoint-margin", type=float, default=None)
@@ -68,7 +68,9 @@ def main() -> int:
     device = choose_device(args.device)
     overrides = json.loads(args.data_overrides_json) if args.data_overrides_json else None
 
-    data = load_three_way(args.npz_a, args.npz_b)
+    data = load_multiway(args.npz)
+    if len(args.middle_checkpoints) != len(data["probs_list"]) - 1:
+        raise ValueError("middle-checkpoints count must equal ensemble members minus the primary.")
     bundle = torch.load(args.selector, map_location="cpu", weights_only=False)
     choice_off, scores_off = predict_model_choice(
         bundle, data["probs_list"], args.margin, args.endpoint_margin
@@ -83,11 +85,13 @@ def main() -> int:
     names = active_count_names(model_cfg.num_classes, include_reject_class=model_cfg.include_reject_class)
     base_seed = int(args.evaluation_seed)
 
+    middles = list(args.middle_checkpoints) + [None] * (3 - len(args.middle_checkpoints))
     pipeline = P15Stage2Pipeline(
         P15PipelineConfig(
             active_checkpoint=args.checkpoint,
-            middle_active_checkpoint=args.middle_checkpoint,
-            middle_b_active_checkpoint=args.middle_b_checkpoint,
+            middle_active_checkpoint=middles[0],
+            middle_b_active_checkpoint=middles[1],
+            middle_c_active_checkpoint=middles[2],
             takeover_selector_checkpoint=args.selector,
             takeover_threshold=float(args.margin),
             takeover_endpoint_threshold=args.endpoint_margin,
