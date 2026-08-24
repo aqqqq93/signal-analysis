@@ -37,6 +37,7 @@ class P15PipelineConfig:
     middle_active_checkpoint: str | None = None
     middle_b_active_checkpoint: str | None = None
     middle_c_active_checkpoint: str | None = None
+    middle_d_active_checkpoint: str | None = None
     middle_endpoint_confidence_threshold: float = 0.0
     middle_min_primary_confidence: float = 0.25
     takeover_selector_checkpoint: str | None = None
@@ -146,6 +147,12 @@ class P15Stage2Pipeline:
             self.middle_c_active_model, self.middle_c_stft_cfg = self._load_middle_active_model(
                 self.cfg.middle_c_active_checkpoint, "Middle-C"
             )
+        self.middle_d_active_model = None
+        self.middle_d_stft_cfg = None
+        if self.cfg.middle_d_active_checkpoint:
+            self.middle_d_active_model, self.middle_d_stft_cfg = self._load_middle_active_model(
+                self.cfg.middle_d_active_checkpoint, "Middle-D"
+            )
         self.takeover_selector = None
         self.takeover_feature_mean = None
         self.takeover_feature_std = None
@@ -169,6 +176,7 @@ class P15Stage2Pipeline:
                         self.middle_active_model,
                         self.middle_b_active_model,
                         self.middle_c_active_model,
+                        self.middle_d_active_model,
                     )
                 )
                 if n_models != 1 + n_slots:
@@ -292,6 +300,7 @@ class P15Stage2Pipeline:
                 for slot_model, slot_stft in (
                     (self.middle_b_active_model, self.middle_b_stft_cfg),
                     (self.middle_c_active_model, self.middle_c_stft_cfg),
+                    (self.middle_d_active_model, self.middle_d_stft_cfg),
                 ):
                     if slot_model is None:
                         continue

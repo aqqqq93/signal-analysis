@@ -85,13 +85,14 @@ def main() -> int:
     names = active_count_names(model_cfg.num_classes, include_reject_class=model_cfg.include_reject_class)
     base_seed = int(args.evaluation_seed)
 
-    middles = list(args.middle_checkpoints) + [None] * (3 - len(args.middle_checkpoints))
+    middles = list(args.middle_checkpoints) + [None] * (4 - len(args.middle_checkpoints))
     pipeline = P15Stage2Pipeline(
         P15PipelineConfig(
             active_checkpoint=args.checkpoint,
             middle_active_checkpoint=middles[0],
             middle_b_active_checkpoint=middles[1],
             middle_c_active_checkpoint=middles[2],
+            middle_d_active_checkpoint=middles[3],
             takeover_selector_checkpoint=args.selector,
             takeover_threshold=float(args.margin),
             takeover_endpoint_threshold=args.endpoint_margin,
